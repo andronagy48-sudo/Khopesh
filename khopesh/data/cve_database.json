@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0.0",
-  "generated_at": "2026-12-14T05:45:38Z",
+  "generated_at": "2026-12-21T04:56:18Z",
   "provenance": "authoritative",
   "sources": {
     "network_services": "NIST NVD CVE API 2.0 (virtualMatchString per CPE)",
@@ -57174,29 +57174,6 @@
           "introduced": "8.2.0",
           "introduced_exclusive": false,
           "fixed": "8.2.12",
-          "last_affected": null
-        },
-        {
-          "introduced": "8.3.0",
-          "introduced_exclusive": false,
-          "fixed": "8.3.7",
-          "last_affected": null
-        }
-      ],
-      "versions": []
-    },
-    {
-      "product": "MongoDB",
-      "cve": "CVE-2026-13067",
-      "cvss": 7.2,
-      "severity": "HIGH",
-      "title": "When PROXY protocol v2 is used on the Unix domain socket path, roles derived from X.509 client certificates may not be validated against the configured tlsCATrusts allow-list.",
-      "source": "nvd",
-      "ranges": [
-        {
-          "introduced": "8.0.0",
-          "introduced_exclusive": false,
-          "fixed": "8.0.28",
           "last_affected": null
         },
         {
@@ -181839,6 +181816,40 @@
     {
       "ecosystem": "PyPI",
       "package": "django",
+      "cve": "CVE-2026-84429",
+      "osv_id": "GHSA-76g2-x83x-73r7",
+      "aliases": [
+        "CVE-2026-84429"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "Django is vulnerable to denial of service via quadratic-time parsing in parse_header_parameters()",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "5.2.18",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.0a1",
+          "introduced_exclusive": false,
+          "fixed": "6.0.9",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.1a1",
+          "introduced_exclusive": false,
+          "fixed": "6.1.2",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "django",
       "cve": "CVE-2012-3442",
       "osv_id": "GHSA-78vx-ggch-wghm",
       "aliases": [
@@ -181890,6 +181901,40 @@
           "introduced": "4.2",
           "introduced_exclusive": false,
           "fixed": "4.2.15",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "django",
+      "cve": "CVE-2026-87890",
+      "osv_id": "GHSA-7cqx-w4gp-37v7",
+      "aliases": [
+        "CVE-2026-87890"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "Django is vulnerable to server-side request forgery via bytes values in GeoDjango spatial lookups",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "5.2.18",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.0a1",
+          "introduced_exclusive": false,
+          "fixed": "6.0.9",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.1a1",
+          "introduced_exclusive": false,
+          "fixed": "6.1.2",
           "last_affected": null
         }
       ],
@@ -182489,6 +182534,41 @@
     {
       "ecosystem": "PyPI",
       "package": "django",
+      "cve": "CVE-2026-15920",
+      "osv_id": "GHSA-8rmj-xgq5-w9qm",
+      "aliases": [
+        "BIT-django-2026-15920",
+        "CVE-2026-15920"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "Django admin allows stored cross-site scripting through URLField links",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": "5.2",
+          "introduced_exclusive": false,
+          "fixed": "5.2.17",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.0",
+          "introduced_exclusive": false,
+          "fixed": "6.0.8",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.1a1",
+          "introduced_exclusive": false,
+          "fixed": "6.1",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "django",
       "cve": "CVE-2022-36359",
       "osv_id": "GHSA-8x94-hmjh-97hq",
       "aliases": [
@@ -182765,6 +182845,40 @@
           "introduced": "1.0",
           "introduced_exclusive": false,
           "fixed": "1.0.3",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "django",
+      "cve": "CVE-2026-114582",
+      "osv_id": "GHSA-c37w-4pqp-2hm7",
+      "aliases": [
+        "CVE-2026-114582"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "Django is vulnerable to server-side request forgery and local file reads via SpatialReference string input",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "5.2.19",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.0a1",
+          "introduced_exclusive": false,
+          "fixed": "6.0.10",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.1a1",
+          "introduced_exclusive": false,
+          "fixed": "6.1.3",
           "last_affected": null
         }
       ],
@@ -184244,6 +184358,40 @@
     {
       "ecosystem": "PyPI",
       "package": "django",
+      "cve": "CVE-2026-77050",
+      "osv_id": "GHSA-mxcg-2f2x-4q92",
+      "aliases": [
+        "CVE-2026-77050"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "Django is vulnerable to denial of service via memory exhaustion in get_supported_language_variant()",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "5.2.18",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.0a1",
+          "introduced_exclusive": false,
+          "fixed": "6.0.9",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.1a1",
+          "introduced_exclusive": false,
+          "fixed": "6.1.2",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "django",
       "cve": "CVE-2025-26699",
       "osv_id": "GHSA-p3fp-8748-vqfq",
       "aliases": [
@@ -185238,6 +185386,40 @@
     {
       "ecosystem": "PyPI",
       "package": "django",
+      "cve": "CVE-2026-113593",
+      "osv_id": "GHSA-rpcg-ffqj-qpjw",
+      "aliases": [
+        "CVE-2026-113593"
+      ],
+      "cvss": null,
+      "severity": "LOW",
+      "summary": "Django cache middleware may expose private data due to identical cache keys for empty and missing Vary headers",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "5.2.19",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.0a1",
+          "introduced_exclusive": false,
+          "fixed": "6.0.10",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.1a1",
+          "introduced_exclusive": false,
+          "fixed": "6.1.3",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "django",
       "cve": "CVE-2025-13372",
       "osv_id": "GHSA-rqw2-ghq9-44m7",
       "aliases": [
@@ -186005,6 +186187,40 @@
           "introduced": "4.2",
           "introduced_exclusive": false,
           "fixed": "4.2.14",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "django",
+      "cve": "CVE-2026-87975",
+      "osv_id": "GHSA-x869-hccf-fv7r",
+      "aliases": [
+        "CVE-2026-87975"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "Django model formsets with editable primary keys allow forged deletion of objects outside the limiting queryset",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "5.2.18",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.0a1",
+          "introduced_exclusive": false,
+          "fixed": "6.0.9",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.1a1",
+          "introduced_exclusive": false,
+          "fixed": "6.1.2",
           "last_affected": null
         }
       ],
@@ -204871,6 +205087,29 @@
           "introduced": null,
           "introduced_exclusive": false,
           "fixed": "3.8.0rc0",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "mlflow",
+      "cve": "CVE-2026-69148",
+      "osv_id": "GHSA-gqch-g4w5-7qcw",
+      "aliases": [
+        "BIT-mlflow-2026-69148",
+        "CVE-2026-69148"
+      ],
+      "cvss": null,
+      "severity": "HIGH",
+      "summary": "MLflow: CreateModelVersion source validation does not check READ permission on referenced run_id",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "3.15.0",
           "last_affected": null
         }
       ],
@@ -280876,6 +281115,40 @@
     {
       "ecosystem": "npm",
       "package": "semver",
+      "cve": "CVE-2026-137201",
+      "osv_id": "GHSA-rfgr-cjwv-66j6",
+      "aliases": [
+        "CVE-2026-137201"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "node-semver has Regular Expression Denial of Service (ReDoS) in range parsing",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "5.7.3",
+          "last_affected": null
+        },
+        {
+          "introduced": "6.0.0",
+          "introduced_exclusive": false,
+          "fixed": "6.3.2",
+          "last_affected": null
+        },
+        {
+          "introduced": "7.0.0",
+          "introduced_exclusive": false,
+          "fixed": "7.8.6",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "npm",
+      "package": "semver",
       "cve": "CVE-2015-8855",
       "osv_id": "GHSA-x6fg-f45m-jf5q",
       "aliases": [
@@ -285681,6 +285954,52 @@
           "introduced": "3.0.0-alpha.0",
           "introduced_exclusive": false,
           "fixed": "3.0.0-beta.4",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "npm",
+      "package": "vite",
+      "cve": "CVE-2026-140097",
+      "osv_id": "GHSA-p4f5-76q4-ffq7",
+      "aliases": [
+        "CVE-2026-140097"
+      ],
+      "cvss": null,
+      "severity": "CRITICAL",
+      "summary": "Vite: Network-exposed development server permits remote code execution",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": "8.3.0",
+          "introduced_exclusive": false,
+          "fixed": "8.3.7",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.2.0",
+          "introduced_exclusive": false,
+          "fixed": "8.2.5",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.0.0",
+          "introduced_exclusive": false,
+          "fixed": "8.1.7",
+          "last_affected": null
+        },
+        {
+          "introduced": "7.0.0",
+          "introduced_exclusive": false,
+          "fixed": "7.3.8",
+          "last_affected": null
+        },
+        {
+          "introduced": "4.0.0",
+          "introduced_exclusive": false,
+          "fixed": "6.4.6",
           "last_affected": null
         }
       ],
