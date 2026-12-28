@@ -57,7 +57,7 @@ See [`results.md`](results.md) for the tables and the per-finding verdicts. The 
 
 - Dependency advisories: 373 advisory/version pairs across the four repositories, all
   confirmed against the bundled database, none invented and none missed.
-- Code and CI rules: 19 findings, 14 true positives and 5 false positives. All five false
+- Code and CI rules: 22 findings, 14 true positives and 8 false positives. All eight false
   positives are SAST rules firing on a library's own intentional use of `exec`, `pickle` or
   `sha1` (Flask and Jinja), which is the scanner's main precision weakness on framework code.
 
