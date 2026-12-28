@@ -6,6 +6,8 @@ All notable changes to Khopesh are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-28
+
 ### Added
 
 - **`netscan --workers`** (default 512, per-host capped at 20) and a shorter default
