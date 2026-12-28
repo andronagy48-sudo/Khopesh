@@ -27,6 +27,8 @@ Coverage is deliberately small and documented in ``docs/taint.md``:
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -126,13 +128,19 @@ _EXEC_OBJECTS = frozenset({"cp", "child_process", "childProcess", "childprocess"
 
 
 def tree_sitter_available() -> bool:
-    """True when the optional ``[js]`` extra is importable."""
+    """True when the optional ``[js]`` extra is importable.
+
+    The modules are looked up with :mod:`importlib` rather than imported at module
+    level: the default install has no tree-sitter, and a bare import would make the
+    package unimportable (and a strict mypy run fail) for everyone without the extra.
+    """
     try:
-        import tree_sitter  # noqa: F401
-        import tree_sitter_javascript  # noqa: F401
-    except Exception:  # pragma: no cover - depends on the environment
+        return (
+            importlib.util.find_spec("tree_sitter") is not None
+            and importlib.util.find_spec("tree_sitter_javascript") is not None
+        )
+    except (ImportError, ValueError):  # pragma: no cover - depends on the environment
         return False
-    return True
 
 
 def unavailable_message() -> str:
@@ -170,14 +178,14 @@ class JSTaintAnalyzer:
     """One file's data-flow analysis. Build it with :func:`analyze_js_file`."""
 
     def __init__(self, rel: str, source: str, include_weak: bool = True) -> None:
-        import tree_sitter_javascript as tsjs
-        from tree_sitter import Language, Parser
+        ts_module = importlib.import_module("tree_sitter")
+        tsjs = importlib.import_module("tree_sitter_javascript")
 
         self.rel = rel
         self.source = source
         self.include_weak = include_weak
         self.lines = source.splitlines()
-        self._parser = Parser(Language(tsjs.language()))
+        self._parser = ts_module.Parser(ts_module.Language(tsjs.language()))
         self._functions: dict[str, Any] = {}
         self._all_functions: list[Any] = []
         self._findings: dict[tuple[str, int, str], Finding] = {}
