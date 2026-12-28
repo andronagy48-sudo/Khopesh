@@ -115,7 +115,7 @@ def run_scan(
     baseline_path: Path | None = None,
     sbom_deps_out: list[DependencyRef] | None = None,
     include_tests: bool = False,
-    include_weak_sources: bool = False,
+    include_weak_sources: bool = True,
 ) -> ScanReport:
     start = time.perf_counter()
     target = target.resolve()

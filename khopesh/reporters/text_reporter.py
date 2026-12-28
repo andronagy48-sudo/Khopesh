@@ -54,6 +54,11 @@ def to_markdown_report(report: ScanReport) -> str:
         lines.append(f"- **Baseline Filtered (Pre-existing):** `{report.baseline_filtered_count}`")
     if report.policy_count:
         lines.append(f"- **Policy / Hygiene Findings (not scored):** `{report.policy_count}`")
+    if report.weak_count:
+        lines.append(
+            f"- **Weak-source Findings (LOW confidence, not scored):** `{report.weak_count}` "
+            "- data from a local file, an environment variable or a stream"
+        )
     lines.append("")
 
     if report.warnings:
@@ -88,7 +93,7 @@ def to_markdown_report(report: ScanReport) -> str:
             "",
             "| Critical | High | Medium | Low | Info | Total |",
             "|---:|---:|---:|---:|---:|---:|",
-            f"| {counts['CRITICAL']} | {counts['HIGH']} | {counts['MEDIUM']} | {counts['LOW']} | {counts['INFO']} | **{len(report.findings)}** |",
+            f"| {counts['CRITICAL']} | {counts['HIGH']} | {counts['MEDIUM']} | {counts['LOW']} | {counts['INFO']} | **{report.reported_count}** |",
             "",
             "## Detailed Findings",
             "",
@@ -99,10 +104,12 @@ def to_markdown_report(report: ScanReport) -> str:
         lines.append("No vulnerabilities detected across scanned targets.")
         return "\n".join(lines) + "\n"
 
-    for idx, f in enumerate(report.findings, start=1):
+    for idx, f in enumerate(report.scored_findings, start=1):
         meta_parts = [x for x in (f.category.value, f.cwe, f.cve, f.owasp) if x]
         if f.policy:
             meta_parts.append("Policy / hygiene (excluded from score)")
+        if f.weak:
+            meta_parts.append("Weak source (LOW confidence, excluded from score)")
         if f.kev:
             meta_parts.append("CISA KEV (Actively Exploited)")
         if f.epss is not None:
@@ -155,12 +162,12 @@ def format_terminal_summary(report: ScanReport, color: bool = True) -> str:
             f"MEDIUM: {c('MEDIUM')}{counts['MEDIUM']}{c('RESET')}  |  "
             f"LOW: {c('LOW')}{counts['LOW']}{c('RESET')}  |  "
             f"INFO: {c('INFO')}{counts['INFO']}{c('RESET')}  |  "
-            f"TOTAL: {c('BOLD')}{len(report.findings)}{c('RESET')}"
+            f"TOTAL: {c('BOLD')}{report.reported_count}{c('RESET')}"
         ),
         "======================================================================",
     ]
 
-    if report.kev_count or report.suppressed_count or report.baseline_filtered_count:
+    if report.kev_count or report.suppressed_count or report.baseline_filtered_count or report.weak_count:
         extra_bits: list[str] = []
         if report.kev_count:
             extra_bits.append(f"{c('CRITICAL')}CISA KEV: {report.kev_count}{c('RESET')}")
@@ -168,6 +175,8 @@ def format_terminal_summary(report: ScanReport, color: bool = True) -> str:
             extra_bits.append(f"Suppressed: {report.suppressed_count}")
         if report.baseline_filtered_count:
             extra_bits.append(f"Baseline Filtered: {report.baseline_filtered_count}")
+        if report.weak_count:
+            extra_bits.append(f"Weak-source (LOW, not scored): {report.weak_count}")
         out.append("  " + "  |  ".join(extra_bits))
         out.append("----------------------------------------------------------------------")
 
@@ -214,11 +223,11 @@ def format_terminal_summary(report: ScanReport, color: bool = True) -> str:
                 )
         out.append("----------------------------------------------------------------------")
 
-    if not report.findings:
+    if not report.scored_findings:
         out.append(f"  {c('GREEN')}[+] Clean scan: 0 vulnerabilities identified.{c('RESET')}")
         return "\n".join(out)
 
-    for f in report.findings:
+    for f in report.scored_findings:
         sev_col = c(f.severity.value)
         ref = f" [{f.cve or f.cwe}]" if (f.cve or f.cwe) else ""
         kev_tag = f" {c('CRITICAL')}[CISA KEV]{c('RESET')}" if f.kev else ""
@@ -235,6 +244,20 @@ def format_terminal_summary(report: ScanReport, color: bool = True) -> str:
         if flow:
             out.append(f"             {c('DIM')}Data flow: {flow}{c('RESET')}")
         out.append("             How to Close / Fix:\n               " + "\n               ".join(f.remediation.splitlines()))
+        out.append("")
+
+    weak = [f for f in report.findings if f.weak]
+    if weak:
+        out.append(
+            f"  {c('DIM')}WEAK-SOURCE FINDINGS (LOW confidence, not scored: a local file, an environment variable "
+            f"or a stream, not request data){c('RESET')}"
+        )
+        for f in weak:
+            out.append(
+                f"  {c('INFO')}[WEAK]{c('RESET')} {c('BOLD')}{f.rule_id}{c('RESET')} {f.title} "
+                f"{c('DIM')}at {f.file_path}:{f.line}{c('RESET')}"
+            )
+        out.append(f"  {c('DIM')}Run with --no-weak-sources to hide these.{c('RESET')}")
         out.append("")
 
     return "\n".join(out)

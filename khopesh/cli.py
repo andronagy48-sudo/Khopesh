@@ -166,11 +166,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scan_p.add_argument("--offline", action="store_true", help="Disable live OSV.dev / NVD / EPSS API queries")
     scan_p.add_argument(
-        "--taint-weak-sources",
-        action="store_true",
+        "--no-weak-sources",
+        dest="weak_sources",
+        action="store_false",
+        default=True,
         help=(
-            "Also report data-flow findings whose only source is a local file, an environment variable or a "
-            "stream object (off by default: those are configuration, not attacker input)"
+            "Hide data-flow findings whose only source is a local file, an environment variable or a stream. "
+            "They are reported by default at LOW confidence, listed in their own section and excluded from the "
+            "posture score"
         ),
     )
     _add_report_args(scan_p)
@@ -313,7 +316,7 @@ def main(argv: list[str] | None = None) -> int:
                 baseline_path=baseline_path,
                 sbom_deps_out=sbom_deps,
                 include_tests=args.include_tests,
-                include_weak_sources=args.taint_weak_sources,
+                include_weak_sources=args.weak_sources,
             )
         except ValueError as exc:
             print(f"Error: {exc}", file=sys.stderr)

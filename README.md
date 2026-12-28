@@ -85,7 +85,8 @@ The tool is measured two ways, and both publish the misses.
   with Bandit on the same Python subset. Details in [benchmark/README.md](benchmark/README.md).
 - **Four public repositories** (`benchmark/real_world/`, reviewed by hand at a pinned commit):
   373 dependency advisories, all confirmed against the bundled NVD/OSV data, 0 invented and 0
-  missed; 14 code and CI findings, all 14 true positives and 0 false positives. The eight
+  missed; 14 code and CI findings at MEDIUM and above, all 14 true positives and 0 false positives
+  (plus 3 weak-source paths listed separately at LOW confidence, not counted). The eight
   false positives this benchmark used to publish were the reason for the data-flow engine in
   1.4.0: they were dangerous calls with no path to them, and
   [docs/taint.md](docs/taint.md) lists each one and what replaced it.
@@ -149,7 +150,7 @@ pass with honest limits — [docs/taint.md](docs/taint.md) and
 | `TARGET` | `.` | Directory, file, IPv4/IPv6 address, hostname, or CIDR |
 | `--engines LIST` | all | `sast,secrets,sca,config,cicd,pcap` (comma-separated) |
 | `--include-tests` | off | Also scan `tests/`, `examples/`, `docs/`, `vendor/` (skipped by default) |
-| `--taint-weak-sources` | off | Also report data-flow paths that start at a local file, an environment variable or a stream (configuration, not attacker input) |
+| `--no-weak-sources` | on (shown) | Hide the separate list of data-flow paths that start at a local file, an environment variable or a stream (LOW confidence, never scored) |
 | `--exclude GLOB` | — | Extra path glob to skip (repeatable; `.khopeshignore` also works) |
 | `--offline` | off | No live OSV/NVD/EPSS lookups |
 | `--sbom FILE` | — | Also write a CycloneDX SBOM |

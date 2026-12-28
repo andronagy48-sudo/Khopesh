@@ -95,6 +95,10 @@ class Finding:
     column: int = 1
     confidence: str = "HIGH"
     policy: bool = False
+    #: A data-flow finding whose only source is a local file, an environment variable
+    #: or a stream. Reported for completeness at LOW confidence, listed separately and
+    #: excluded from the posture score: it is configuration, not attacker input.
+    weak: bool = False
     kev: bool = False
     kev_date_added: str = ""
     kev_ransomware: str = ""
@@ -144,10 +148,18 @@ class ScanReport:
 
     @property
     def counts_by_severity(self) -> dict[str, int]:
+        """Severity counts of the findings a reader acts on (weak-source ones excluded)."""
         counts = {s.value: 0 for s in Severity}
         for f in self.findings:
+            if f.weak:
+                continue
             counts[f.severity.value] += 1
         return counts
+
+    @property
+    def reported_count(self) -> int:
+        """Findings in the main list: everything except weak-source ones."""
+        return len(self.findings) - self.weak_count
 
     @property
     def counts_by_category(self) -> dict[str, int]:
@@ -162,8 +174,16 @@ class ScanReport:
 
     @property
     def scored_findings(self) -> list[Finding]:
-        """Security findings that count towards the posture score (policy excluded)."""
-        return [f for f in self.findings if not f.policy]
+        """Security findings that count towards the posture score.
+
+        Policy (hygiene) and weak-source findings are excluded: neither is a
+        vulnerability a scanner can stand behind on its own.
+        """
+        return [f for f in self.findings if not f.policy and not f.weak]
+
+    @property
+    def weak_count(self) -> int:
+        return sum(1 for f in self.findings if f.weak)
 
     @property
     def security_score(self) -> int:
@@ -220,6 +240,7 @@ class ScanReport:
                 "total": len(self.findings),
                 "security_findings": len(self.scored_findings),
                 "policy_findings": self.policy_count,
+                "weak_findings": self.weak_count,
                 "kev_count": self.kev_count,
                 "suppressed_count": self.suppressed_count,
                 "baseline_filtered_count": self.baseline_filtered_count,

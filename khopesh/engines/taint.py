@@ -662,7 +662,7 @@ def _unique(items: list[FunctionInfo] | None) -> FunctionInfo | None:
 class ProjectIndex:
     """Every Python module in the scan, plus the call graph between them."""
 
-    def __init__(self, modules: dict[str, ModuleInfo], include_weak: bool = False) -> None:
+    def __init__(self, modules: dict[str, ModuleInfo], include_weak: bool = True) -> None:
         self.modules = modules
         self.include_weak = include_weak
         self.functions_by_name: dict[str, list[FunctionInfo]] = {}
@@ -688,7 +688,7 @@ class ProjectIndex:
     def from_sources(
         cls,
         sources: Iterable[tuple[str, Path, str]],
-        include_weak: bool = False,
+        include_weak: bool = True,
     ) -> ProjectIndex:
         modules: dict[str, ModuleInfo] = {}
         for rel, path, source in sources:
@@ -1335,6 +1335,14 @@ class TaintAnalyzer:
         name = self._call_name(node, frame)
         arg_taints = [self._eval(arg, frame) for arg in node.args]
         kw_taints = {kw.arg: self._eval(kw.value, frame) for kw in node.keywords if kw.arg is not None}
+        star_kw = [(kw.value, self._eval(kw.value, frame)) for kw in node.keywords if kw.arg is None]
+        # `f(**{"cmd": tainted})` names the parameter inside the dict.
+        for value_node, _star_taint in star_kw:
+            if isinstance(value_node, ast.Dict):
+                for key_node, item_node in zip(value_node.keys, value_node.values, strict=False):
+                    key = _const_key(key_node) if key_node is not None else None
+                    if key is not None and key not in kw_taints:
+                        kw_taints[key] = self._eval(item_node, frame)
         if isinstance(node.func, ast.Attribute) and not isinstance(node.func.value, (ast.Name, ast.Attribute)):
             # `open(path).read()`: the receiver is itself a call that may hold a sink.
             self._eval(node.func.value, frame)
@@ -1353,6 +1361,27 @@ class TaintAnalyzer:
         source = _match_source(name)
         if source is not None:
             return Taint(source.level, (Step("source", frame.file, node.lineno, f"{name}()"),))
+
+        if name in ("getattr", "builtins.getattr") and len(node.args) >= 2:
+            # `getattr(obj, "cmd")` with a literal name is `obj.cmd`.
+            base = dotted_name(node.args[0])
+            attr_node = node.args[1]
+            if base and isinstance(attr_node, ast.Constant) and isinstance(attr_node.value, str):
+                fields = frame.attr_taints.get(base)
+                attr = str(attr_node.value)
+                if fields is not None and attr in fields:
+                    return fields[attr].push("field", frame.file, node.lineno, f"getattr({base}, {attr!r})")
+            taint = self._eval(node.args[0], frame)
+            for extra in arg_taints[2:]:
+                taint = taint.merge(extra)
+            return taint
+
+        if name in ("setattr", "builtins.setattr") and len(node.args) >= 3:
+            base = dotted_name(node.args[0])
+            attr_node = node.args[1]
+            if base and isinstance(attr_node, ast.Constant) and isinstance(attr_node.value, str):
+                frame.attr_taints.setdefault(base, {})[str(attr_node.value)] = arg_taints[2]
+            return Taint()
 
         if name in ("compile", "builtins.compile"):
             first = arg_taints[0] if arg_taints else Taint()
@@ -1384,7 +1413,7 @@ class TaintAnalyzer:
             frame.param_types,
         )
         if info is not None:
-            param_taints = self._bind_call_args(info, node, arg_taints, kw_taints, frame)
+            param_taints = self._bind_call_args(info, node, arg_taints, kw_taints, star_kw, frame)
             result = self._analyze_function(info, param_taints)
             if result.tainted:
                 result = result.push("return", frame.file, node.lineno, f"return value of `{info.name}()`")
@@ -1411,6 +1440,7 @@ class TaintAnalyzer:
         node: ast.Call,
         arg_taints: list[Taint],
         kw_taints: dict[str, Taint],
+        star_kw: Sequence[tuple[ast.AST, Taint]],
         frame: _Frame,
     ) -> dict[str, Taint]:
         mapping: dict[str, Taint] = {}
@@ -1423,6 +1453,18 @@ class TaintAnalyzer:
             if kw_name in info.params:
                 mapping[kw_name] = taint.push(
                     "call", frame.file, node.lineno, f"argument `{kw_name}` of `{info.name}()`"
+                )
+        kwarg_name = info.node.args.kwarg.arg if info.node.args.kwarg is not None else ""
+        if kwarg_name and kwarg_name in info.params:
+            merged = Taint()
+            for _value_node, taint in star_kw:
+                merged = merged.merge(taint)
+            for kw_name, taint in kw_taints.items():
+                if kw_name not in info.params:
+                    merged = merged.merge(taint)
+            if merged.tainted:
+                mapping[kwarg_name] = merged.push(
+                    "call", frame.file, node.lineno, f"keyword arguments of `{info.name}()`"
                 )
         for param in info.params:
             if param not in mapping:
@@ -1447,15 +1489,18 @@ class TaintAnalyzer:
             taint = arg_taints[spec.arg_index]
         if not taint.tainted:
             return
-        threshold = min(spec.min_level, WEAK) if self.include_weak else spec.min_level
+        # The flag only lowers the bar for a weak source; it never makes a MEDIUM path
+        # count where the sink asked for request-level taint.
+        reported = taint.level >= spec.min_level or (self.include_weak and taint.level == WEAK)
+        if not reported:
+            return
         if spec.kind == "exec" and taint.code_object:
             # `exec(compile(src, ...))` runs a code object, so the taint we carry is the
             # taint of the *source text* that was compiled. Loading a config file is a
             # weak source and stays silent; compiling request data is a real injection,
             # so a code object needs a request-level source to be reported.
-            threshold = max(threshold, STRONG)
-        if taint.level < threshold:
-            return
+            if taint.level < STRONG:
+                return
         steps = taint.steps + (Step("sink", frame.file, node.lineno, f"{name}() argument"),)
         key = (spec.rule_id, frame.file, node.lineno)
         if key in self._findings:
@@ -1473,6 +1518,7 @@ class TaintAnalyzer:
             cwe=spec.cwe,
             owasp=spec.owasp,
             confidence="HIGH" if taint.level >= STRONG else ("MEDIUM" if taint.level >= MEDIUM else "LOW"),
+            weak=taint.level <= WEAK,
             snippet=_snippet(frame.module.lines, node.lineno),
             dataflow=[step.to_dict() for step in steps],
         )
@@ -1705,7 +1751,7 @@ def _snippet(lines: list[str], lineno: int) -> str:
 
 def analyze_sources(
     sources: Iterable[tuple[str, Path, str]],
-    include_weak: bool = False,
+    include_weak: bool = True,
 ) -> ProjectIndex:
     """Analyse a whole project (``(rel_path, path, source)`` triples)."""
     index = ProjectIndex.from_sources(sources, include_weak=include_weak)
@@ -1717,7 +1763,7 @@ def analyze_file(
     path: Path,
     rel: str,
     source: str,
-    include_weak: bool = False,
+    include_weak: bool = True,
 ) -> list[Finding]:
     """Analyse a single file with no knowledge of its callers."""
     index = analyze_sources([(rel, path, source)], include_weak=include_weak)

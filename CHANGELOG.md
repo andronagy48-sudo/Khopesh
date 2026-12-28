@@ -19,6 +19,10 @@ All notable changes to Khopesh are documented here. The format follows
   handlers, `Query`/`Body`/`Path`/`Header`/`Form`/`File`/`Cookie` parameters).
 - `tests/test_routes.py`: a handler per framework that reaches a sink, one that does not,
   and one whose parameter flows through a helper.
+- **`getattr` / `setattr` and `**kwargs`.** `getattr(obj, "cmd")` with a literal name is read
+  like `obj.cmd`, `setattr` writes the field, and a call that passes `cmd=tainted` or
+  `**{"cmd": tainted}` taints the matching parameter (and the callee's `**kwargs`), so a
+  sink reached through a keyword-only helper is reported.
 
 ### Fixed
 
@@ -39,6 +43,13 @@ All notable changes to Khopesh are documented here. The format follows
 
 ### Changed
 
+- **Weak-source findings are reported by default**, in their own section: a path that starts
+  at a local file, an environment variable or a stream is marked `weak`, reported at
+  `confidence: LOW`, excluded from the posture score and from `--fail-on`, and counted in a
+  separate line of every report and of the benchmark. `--no-weak-sources` hides them.
+  `--taint-weak-sources` is gone (it was the opposite default). The headline numbers are
+  unchanged: 0 false positives at MEDIUM and above on the four benchmark repositories, with
+  3 weak-source paths listed separately.
 - The route parameter reaches the rest of the engine unchanged, so it follows helpers,
   attributes and return values like any other source. `docs/taint.md` lists what is not
   covered (Django class-based views, `include()` prefixes, `Depends(...)`, `**kwargs`).

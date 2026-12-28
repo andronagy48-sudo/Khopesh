@@ -110,7 +110,16 @@ def main() -> int:
 
         findings = report["findings"]
         sca = [f for f in findings if f["rule_id"].startswith(SCA_PREFIX)]
-        other = [f for f in findings if not f["rule_id"].startswith(SCA_PREFIX)]
+        code_findings = [f for f in findings if not f["rule_id"].startswith(SCA_PREFIX)]
+        # Weak-source findings (a local file, an environment variable or a stream) are
+        # reported at LOW confidence and kept out of the headline count, exactly as the
+        # scanner keeps them out of its score.
+        weak = [
+            {"rule": f["rule_id"], "file": f"{f['file_path']}:{f['line']}", "title": f["title"]}
+            for f in code_findings
+            if f.get("weak")
+        ]
+        other = [f for f in code_findings if not f.get("weak")]
 
         reviewed, unreviewed = [], []
         for f in other:
@@ -140,6 +149,8 @@ def main() -> int:
                 },
                 "code_rules": {
                     "findings": len(other),
+                    "weak_findings": len(weak),
+                    "weak": weak,
                     "tp": sum(1 for e in reviewed if e["verdict"] == "tp"),
                     "fp": sum(1 for e in reviewed if e["verdict"] == "fp"),
                     "unreviewed": unreviewed,
@@ -194,14 +205,14 @@ def render_markdown(results: list[dict]) -> str:
         "",
         "## Code, CI and config rules (manual review)",
         "",
-        "| Repository | Findings | True positive | False positive | Precision |",
-        "| --- | ---: | ---: | ---: | ---: |",
+        "| Repository | Findings (MEDIUM+) | True positive | False positive | Precision | Weak-source (LOW, not scored) |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
     ]
     for r in results:
         c = r["code_rules"]
         judged = c["tp"] + c["fp"]
         precision = f"{100 * c['tp'] / judged:.0f}%" if judged else "n/a"
-        lines.append(f"| {r['repo']} | {c['findings']} | {c['tp']} | {c['fp']} | {precision} |")
+        lines.append(f"| {r['repo']} | {c['findings']} | {c['tp']} | {c['fp']} | {precision} | {c.get('weak_findings', 0)} |")
 
     lines += ["", "### Per-finding verdicts", ""]
     for r in results:
@@ -211,6 +222,22 @@ def render_markdown(results: list[dict]) -> str:
         for entry in r["code_rules"]["labels"]:
             verdict = "true positive" if entry["verdict"] == "tp" else "false positive"
             lines.append(f"| {verdict} | `{entry['rule']}` | `{entry['file']}:{entry['line']}` | {entry['note']} |")
+        lines.append("")
+
+    weak_rows = [(r["repo"], w) for r in results for w in r["code_rules"].get("weak", [])]
+    if weak_rows:
+        lines += [
+            "### Weak-source findings (LOW confidence, not counted above)",
+            "",
+            "Each of these paths starts at a local file, an environment variable or a stream: configuration",
+            "the operator controls, which is why they are reported separately and excluded from the score.",
+            "Run the scanner with `--no-weak-sources` to hide them.",
+            "",
+            "| Repository | Rule | Location | Title |",
+            "| --- | --- | --- | --- |",
+        ]
+        for repo, w in weak_rows:
+            lines.append(f"| {repo} | `{w['rule']}` | `{w['file']}` | {w['title']} |")
         lines.append("")
 
     unreviewed = [(r["repo"], u) for r in results for u in r["code_rules"]["unreviewed"]]

@@ -22,7 +22,7 @@ TypeScript are still matched with the regular expressions in
 | --- | --- | --- |
 | `STRONG` | Request data, network responses, stdin: an attacker chooses the value. | always |
 | `MEDIUM` | A parameter of a function with no caller in the scan, `sys.argv`, or a global that is never assigned in the module. Untrusted in the general case, unknown in this one. | always |
-| `WEAK` | Local file contents, environment variables, stream objects. Configuration the operator controls. | only with `--taint-weak-sources` |
+| `WEAK` | Local file contents, environment variables, stream objects. Configuration the operator controls. | in their own section, LOW confidence, not scored (`--no-weak-sources` hides them) |
 | `CLEAN` | Literals, sanitised values, results of functions that are not known sources. | never |
 
 Every sink declares the lowest level that makes it a finding, so a library that takes
@@ -189,15 +189,17 @@ silent even though a human might not.
   Jinja's `Template.from_code` are silent without being special-cased.
   `Template.from_string(request.args["tpl"])` is reported by `KHOPESH-SAST-012`
   regardless, because the template text itself is the payload.
-- **File contents, environment variables and stream objects are weak sources.** They
-  are reported only with `--taint-weak-sources`, because in every real repository we
-  measured they are configuration the operator controls (`PYTHONSTARTUP`, a bytecode
-  cache file, a template directory). A tool that treats them as attacker input
-  reports every library that loads a config file. When the flag is on, a path that
-  starts at a weak source is reported at `confidence: LOW` (a request source is `HIGH`,
-  an uncalled parameter `MEDIUM`), so the weak ones are easy to filter out again.
-- **Field tracking has limits.** Attributes are tracked per class and per local
-  object, not per instance: two instances of the same class share one attribute map, so
+- **File contents, environment variables and stream objects are weak sources.** They are
+  reported, but in their own section at `confidence: LOW`, marked `weak`, excluded from the
+  posture score and from `--fail-on`, and counted separately in the report and the benchmark.
+  `--no-weak-sources` hides them entirely. They stay separate because in every real
+  repository we measured they are configuration the operator controls (`PYTHONSTARTUP`, a
+  bytecode cache file, a template directory), and a tool that mixes them into the main list
+  reports every library that loads a config file. A request source is `HIGH`, an uncalled
+  parameter `MEDIUM`.
+- **Field tracking has limits.** `getattr(obj, "name")` and `setattr(obj, "name", value)`
+  are followed when the name is a string literal; a computed name is not. Attributes are
+  tracked per class and per local object, not per instance: two instances of the same class share one attribute map, so
   a class whose constructor sometimes gets a tainted value is reported for every
   method that reads that field. Attribute state is flow-insensitive across branches (a
   value assigned in any branch counts for the whole function), `getattr`/`setattr` and
@@ -214,8 +216,11 @@ silent even though a human might not.
   reported unless `third_party.fetch` is a known source prefix or a function in the
   scan. The known prefixes are listed under Sources; adding another library is one
   line in `SOURCES`.
-- **No `*args`/`**kwargs` mapping.** Arguments are mapped to parameters by position and
-  by keyword name; a call that splats `*args` does not taint the remaining parameters.
+- **`**kwargs` is followed as one value.** `f(cmd=tainted)` and `f(**{"cmd": tainted})` both
+  taint the matching parameter, and a `**kwargs` parameter receives the merged taint of the
+  extra keywords, so `os.system(kw["cmd"])` inside the callee is reported. It is one value,
+  not per-key: a callee that reads `kw["safe"]` after receiving one tainted keyword is
+  reported too. `*args` is not mapped to the remaining positional parameters.
 - **Projects above 400 Python modules are analysed file by file.** Callers in other
   files are then unknown, which costs precision on cross-file paths (it does not
   invent findings).
@@ -257,11 +262,15 @@ Route modelling changed none of those numbers: the four repositories are librari
 they register no handlers of their own. It is covered by `tests/test_routes.py` instead,
 with a handler per framework that reaches a sink and one that does not.
 
+The same four repositories carry three weak-source findings (one in Flask, two in Jinja's
+bytecode cache). They are listed in `benchmark/real_world/results.md` under their own
+heading and are not part of the counts above.
+
 Run it yourself:
 
 ```bash
 khopesh scan . --json report.json     # every taint finding has a "dataflow" list
-khopesh scan . --taint-weak-sources   # also report config-file / env-var paths
+khopesh scan . --no-weak-sources      # hide the config-file / env-var section
 python benchmark/run_real_world_benchmark.py --repo pallets/flask --repo pallets/jinja \
   --markdown /tmp/results.md
 ```

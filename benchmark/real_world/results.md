@@ -5,9 +5,9 @@ commit named in the table, run with `--offline` so the bundled advisory database
 
 | Repository | Commit | Files | Findings | Critical | High | Medium | Low | Scan time |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [psf/requests](https://github.com/psf/requests) | `0829e2000f` | 61 | 4 | 0 | 0 | 0 | 4 | 0.18s |
-| [pallets/flask](https://github.com/pallets/flask) | `49943b5a94` | 46 | 7 | 1 | 3 | 1 | 2 | 0.23s |
-| [pallets/jinja](https://github.com/pallets/jinja) | `b09c8735ac` | 46 | 12 | 2 | 2 | 7 | 1 | 0.47s |
+| [psf/requests](https://github.com/psf/requests) | `0829e2000f` | 61 | 4 | 0 | 0 | 0 | 4 | 0.20s |
+| [pallets/flask](https://github.com/pallets/flask) | `49943b5a94` | 46 | 8 | 1 | 3 | 1 | 2 | 0.23s |
+| [pallets/jinja](https://github.com/pallets/jinja) | `b09c8735ac` | 46 | 14 | 2 | 2 | 7 | 1 | 0.53s |
 | [OWASP/NodeGoat](https://github.com/OWASP/NodeGoat) | `c5cb68a708` | 71 | 74 | 20 | 31 | 12 | 11 | 0.10s |
 
 ## Dependency advisories (SCA)
@@ -21,12 +21,12 @@ commit named in the table, run with `--offline` so the bundled advisory database
 
 ## Code, CI and config rules (manual review)
 
-| Repository | Findings | True positive | False positive | Precision |
-| --- | ---: | ---: | ---: | ---: |
-| psf/requests | 0 | 0 | 0 | n/a |
-| pallets/flask | 0 | 0 | 0 | n/a |
-| pallets/jinja | 3 | 3 | 0 | 100% |
-| OWASP/NodeGoat | 11 | 11 | 0 | 100% |
+| Repository | Findings (MEDIUM+) | True positive | False positive | Precision | Weak-source (LOW, not scored) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| psf/requests | 0 | 0 | 0 | n/a | 0 |
+| pallets/flask | 0 | 0 | 0 | n/a | 1 |
+| pallets/jinja | 3 | 3 | 0 | 100% | 2 |
+| OWASP/NodeGoat | 11 | 11 | 0 | 100% | 0 |
 
 ### Per-finding verdicts
 
@@ -53,4 +53,16 @@ commit named in the table, run with `--offline` so the bundled advisory database
 | true positive | `KHOPESH-GHA-003` | `.github/workflows/e2e-test.yml:58` | actions/upload-artifact@v2 is a movable tag. |
 | true positive | `KHOPESH-GHA-003` | `.github/workflows/lint.yml:16` | actions/checkout@v2 is a movable tag. |
 | true positive | `KHOPESH-GHA-003` | `.github/workflows/lint.yml:21` | actions/setup-node@v1 is a movable tag. |
+
+### Weak-source findings (LOW confidence, not counted above)
+
+Each of these paths starts at a local file, an environment variable or a stream: configuration
+the operator controls, which is why they are reported separately and excluded from the score.
+Run the scanner with `--no-weak-sources` to hide them.
+
+| Repository | Rule | Location | Title |
+| --- | --- | --- | --- |
+| pallets/flask | `KHOPESH-SAST-011` | `src/flask/cli.py:1021` | File path from untrusted input (open) |
+| pallets/jinja | `KHOPESH-SAST-004` | `src/jinja2/bccache.py:71` | Unsafe deserialisation using pickle.load() |
+| pallets/jinja | `KHOPESH-SAST-004` | `src/jinja2/bccache.py:77` | Unsafe deserialisation using marshal.load() |
 

@@ -8,8 +8,8 @@
       "commit": "0829e2000fcdc6d2a9874b0d6810d597ae8aeae0",
       "tool_version": "khopesh 1.5.0",
       "files_scanned": 61,
-      "runtime_seconds": 0.177,
-      "wall_seconds": 0.402,
+      "runtime_seconds": 0.203,
+      "wall_seconds": 0.448,
       "findings": 4,
       "by_severity": {
         "CRITICAL": 0,
@@ -29,6 +29,8 @@
       },
       "code_rules": {
         "findings": 0,
+        "weak_findings": 0,
+        "weak": [],
         "tp": 0,
         "fp": 0,
         "unreviewed": [],
@@ -41,9 +43,9 @@
       "commit": "49943b5a94413a530761350f04e896f76e8d620e",
       "tool_version": "khopesh 1.5.0",
       "files_scanned": 46,
-      "runtime_seconds": 0.231,
-      "wall_seconds": 0.449,
-      "findings": 7,
+      "runtime_seconds": 0.234,
+      "wall_seconds": 0.462,
+      "findings": 8,
       "by_severity": {
         "CRITICAL": 1,
         "HIGH": 3,
@@ -62,6 +64,14 @@
       },
       "code_rules": {
         "findings": 0,
+        "weak_findings": 1,
+        "weak": [
+          {
+            "rule": "KHOPESH-SAST-011",
+            "file": "src/flask/cli.py:1021",
+            "title": "File path from untrusted input (open)"
+          }
+        ],
         "tp": 0,
         "fp": 0,
         "unreviewed": [],
@@ -74,9 +84,9 @@
       "commit": "b09c8735acaa4c2672efd24a254c417c161c0ded",
       "tool_version": "khopesh 1.5.0",
       "files_scanned": 46,
-      "runtime_seconds": 0.467,
-      "wall_seconds": 0.7,
-      "findings": 12,
+      "runtime_seconds": 0.527,
+      "wall_seconds": 0.827,
+      "findings": 14,
       "by_severity": {
         "CRITICAL": 2,
         "HIGH": 2,
@@ -95,6 +105,19 @@
       },
       "code_rules": {
         "findings": 3,
+        "weak_findings": 2,
+        "weak": [
+          {
+            "rule": "KHOPESH-SAST-004",
+            "file": "src/jinja2/bccache.py:71",
+            "title": "Unsafe deserialisation using pickle.load()"
+          },
+          {
+            "rule": "KHOPESH-SAST-004",
+            "file": "src/jinja2/bccache.py:77",
+            "title": "Unsafe deserialisation using marshal.load()"
+          }
+        ],
         "tp": 3,
         "fp": 0,
         "unreviewed": [],
@@ -129,8 +152,8 @@
       "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
       "tool_version": "khopesh 1.5.0",
       "files_scanned": 71,
-      "runtime_seconds": 0.095,
-      "wall_seconds": 0.292,
+      "runtime_seconds": 0.097,
+      "wall_seconds": 0.296,
       "findings": 74,
       "by_severity": {
         "CRITICAL": 20,
@@ -150,6 +173,8 @@
       },
       "code_rules": {
         "findings": 11,
+        "weak_findings": 0,
+        "weak": [],
         "tp": 11,
         "fp": 0,
         "unreviewed": [],

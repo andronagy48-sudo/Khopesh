@@ -169,6 +169,7 @@ def to_html_dashboard(report: ScanReport) -> str:
       <div class="kpi"><div class="num" style="color:var(--low)">{counts['LOW']}</div><div class="lbl">Low</div></div>
       <div class="kpi"><div class="num" style="color:#f43f5e">{report.kev_count}</div><div class="lbl">CISA KEV</div></div>
       <div class="kpi"><div class="num" style="color:var(--muted)">{report.policy_count}</div><div class="lbl">Policy (not scored)</div></div>
+      <div class="kpi"><div class="num" style="color:var(--muted)">{report.weak_count}</div><div class="lbl">Weak source (LOW)</div></div>
       <div class="kpi"><div class="num" style="font-size:18px">{cats['SAST']}/{cats['SECRETS']}/{cats['SCA']}/{cats['CONFIG']}/{cats['CICD']}</div><div class="lbl">SAST/SEC/SCA/CFG/CICD</div></div>
       <div class="kpi"><div class="num" style="font-size:18px">{cats['PCAP']}/{cats['NETWORK']}/{cats['WEB']}</div><div class="lbl">PCAP / HOST / WEB</div></div>
     </section>
@@ -177,9 +178,10 @@ def to_html_dashboard(report: ScanReport) -> str:
 
     <section class="card controls">
       <div class="pills" id="sev-pills">
-        <button class="pill active" data-sev="ALL">All ({len(report.findings)})</button>
+        <button class="pill active" data-sev="ALL">All ({report.reported_count})</button>
         <button class="pill" data-sev="KEV">CISA KEV ({report.kev_count})</button>
         <button class="pill" data-sev="POLICY">Policy ({report.policy_count})</button>
+        <button class="pill" data-sev="WEAK">Weak source ({report.weak_count})</button>
         <button class="pill" data-sev="CRITICAL">Critical ({counts['CRITICAL']})</button>
         <button class="pill" data-sev="HIGH">High ({counts['HIGH']})</button>
         <button class="pill" data-sev="MEDIUM">Medium ({counts['MEDIUM']})</button>
@@ -190,6 +192,17 @@ def to_html_dashboard(report: ScanReport) -> str:
     </section>
 
     <main id="list" style="display:flex;flex-direction:column;gap:12px;"></main>
+
+    <section id="weak-wrap" style="display:none;">
+      <h2 style="font-size:16px;margin:6px 0 10px;">Weak-source findings
+        <span class="tag">LOW confidence &middot; not scored</span>
+      </h2>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:10px;">
+        These paths start at a local file, an environment variable or a stream: configuration the operator
+        controls rather than request data. Run with <code>--no-weak-sources</code> to hide them.
+      </p>
+      <div id="weaklist" style="display:flex;flex-direction:column;gap:12px;"></div>
+    </section>
   </div>
 
   <script>
@@ -198,29 +211,25 @@ def to_html_dashboard(report: ScanReport) -> str:
     let query = "";
     const esc = s => String(s || "").replace(/[&<>"']/g, c => ({{"&":"&amp;","<":"&lt;",">":"&gt;","\\"":"&quot;","'":"&#39;"}})[c]);
 
-    function render() {{
-      const list = document.getElementById("list");
-      const filtered = DATA.filter(f => {{
-        if (activeSev === "KEV" && !f.kev) return false;
-        if (activeSev === "POLICY" && !f.policy) return false;
-        if (activeSev !== "ALL" && activeSev !== "KEV" && activeSev !== "POLICY" && f.severity !== activeSev) return false;
-        if (!query) return true;
-        const hay = `${{f.rule_id}} ${{f.title}} ${{f.file_path}} ${{f.cwe}} ${{f.cve}} ${{f.category}}`.toLowerCase();
-        return hay.includes(query);
-      }});
+    function matches(f) {{
+      if (activeSev === "KEV" && !f.kev) return false;
+      if (activeSev === "POLICY" && !f.policy) return false;
+      if (activeSev === "WEAK" && !f.weak) return false;
+      if (activeSev !== "ALL" && activeSev !== "KEV" && activeSev !== "POLICY" && activeSev !== "WEAK" && f.severity !== activeSev) return false;
+      if (!query) return true;
+      const hay = `${{f.rule_id}} ${{f.title}} ${{f.file_path}} ${{f.cwe}} ${{f.cve}} ${{f.category}}`.toLowerCase();
+      return hay.includes(query);
+    }}
 
-      if (!filtered.length) {{
-        list.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);">No matching findings.</div>`;
-        return;
-      }}
-
-      list.innerHTML = filtered.map(f => `
+    function card(f) {{
+      return `
         <article class="finding">
           <div class="f-head">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span class="sev ${{esc(f.severity)}}">${{esc(f.severity)}}</span>
               ${{f.kev ? `<span class="sev CRITICAL">CISA KEV</span>` : ""}}
               ${{f.policy ? `<span class="sev INFO">POLICY</span>` : ""}}
+              ${{f.weak ? `<span class="sev INFO">WEAK SOURCE</span>` : ""}}
               <strong style="font-size:15px;">${{esc(f.title)}}</strong>
               <span class="tag">${{esc(f.rule_id)}}</span>
               <span class="tag">${{esc(f.category)}}</span>
@@ -236,7 +245,22 @@ def to_html_dashboard(report: ScanReport) -> str:
           <div class="fix"><strong>How to Close / Remediation:</strong>
 ${{esc(f.remediation)}}</div>
         </article>
-      `).join("");
+      `;
+    }}
+
+    function render() {{
+      const list = document.getElementById("list");
+      const weakList = document.getElementById("weaklist");
+      const weakWrap = document.getElementById("weak-wrap");
+      const showWeak = activeSev === "ALL" || activeSev === "WEAK";
+      const scored = DATA.filter(f => !f.weak && matches(f));
+      const weak = showWeak ? DATA.filter(f => f.weak && matches(f)) : [];
+
+      list.innerHTML = scored.length
+        ? scored.map(card).join("")
+        : `<div class="card" style="text-align:center;color:var(--muted);">No matching findings.</div>`;
+      weakWrap.style.display = weak.length ? "block" : "none";
+      weakList.innerHTML = weak.map(card).join("");
     }}
 
     document.querySelectorAll("#sev-pills .pill").forEach(btn => {{
