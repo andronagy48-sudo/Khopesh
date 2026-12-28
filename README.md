@@ -83,7 +83,7 @@ The tool is measured two ways, and both publish the misses.
   subset. Details in [benchmark/README.md](benchmark/README.md).
 - **Four public repositories** (`benchmark/real_world/`, reviewed by hand at a pinned commit):
   373 dependency advisories, all confirmed against the bundled NVD/OSV data, 0 invented and 0
-  missed; 19 code and CI findings, 14 true positives and 5 false positives. Every false
+  missed; 22 code and CI findings, 14 true positives and 8 false positives. Every false
   positive was a SAST rule firing on a library's own intentional `exec`, `pickle` or `sha1` -
   the honest weak spot is framework code, and
   [benchmark/real_world/README.md](benchmark/real_world/README.md) lists each verdict.
