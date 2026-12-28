@@ -242,3 +242,59 @@ def test_dockerfile_compose_and_web_config_rules(tmp_path: Path) -> None:
     )
     web_ids = {f.rule_id for f in scan_file_config(web_cfg, "nginx.conf")}
     assert web_ids == {"KHOPESH-CFG-007", "KHOPESH-CFG-008"}
+
+
+def test_sca_reports_each_vulnerable_version_of_a_package(tmp_path: Path) -> None:
+    """Two versions of one package in a lockfile are two findings, at their own lines."""
+    lock = tmp_path / "package-lock.json"
+    lock.write_text(
+        json.dumps(
+            {
+                "lockfileVersion": 3,
+                "packages": {
+                    "": {"name": "app", "version": "1.0.0"},
+                    "node_modules/lodash": {"version": "4.17.21"},
+                    "node_modules/old/node_modules/lodash": {"version": "4.13.1"},
+                },
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    findings = scan_dependencies_sca(parse_dependencies(lock, "package-lock.json"), offline=True)
+    lodash = [f for f in findings if "lodash" in f.title.lower()]
+    titles = " ".join(f.title for f in lodash)
+    assert "4.17.21" in titles
+    assert "4.13.1" in titles
+    assert len({f.line for f in lodash}) == 2, "each version should point at its own lockfile block"
+
+
+def test_sca_pyproject_floors_are_separate_findings(tmp_path: Path) -> None:
+    """Every floor in one pyproject is its own finding, at its own line."""
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        '[project]\nname = "app"\nversion = "1.0.0"\ndependencies = [\n    "idna>=2.5,<4",\n    "urllib3>=1.26,<3",\n]\n',
+        encoding="utf-8",
+    )
+    findings = scan_dependencies_sca(parse_dependencies(pyproject, "pyproject.toml"), offline=True)
+    floors = [f for f in findings if f.rule_id == "KHOPESH-SCA-003"]
+    assert {f.snippet for f in floors} == {"idna>=2.5", "urllib3>=1.26"}
+    assert len({f.line for f in floors}) == 2
+
+
+def test_sca_curated_semver_range_respects_the_major_line(tmp_path: Path) -> None:
+    """The 6.x fix for CVE-2023-26115 covers 6.4.0; only older majors are affected."""
+    pkg = tmp_path / "package.json"
+    pkg.write_text(
+        json.dumps({"name": "app", "version": "1.0.0", "dependencies": {"semver": "6.4.0"}}),
+        encoding="utf-8",
+    )
+    fixed_line = scan_dependencies_sca(parse_dependencies(pkg, "package.json"), offline=True)
+    assert not [f for f in fixed_line if "CVE-2023-26115" in f.cves]
+
+    pkg.write_text(
+        json.dumps({"name": "app", "version": "1.0.0", "dependencies": {"semver": "6.2.0"}}),
+        encoding="utf-8",
+    )
+    affected = scan_dependencies_sca(parse_dependencies(pkg, "package.json"), offline=True)
+    assert [f for f in affected if "CVE-2023-26115" in f.cves]

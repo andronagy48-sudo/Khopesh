@@ -133,7 +133,11 @@ OFFLINE_ADVISORIES: dict[tuple[str, str], list[tuple[str | None, str, str, float
         ("8.0.0", "8.17.1", "CVE-2024-37890", 7.5, "Denial of service when headers exceed maxHeadersCount threshold."),
     ],
     ("npm", "semver"): [
-        (None, "7.5.2", "CVE-2023-26115", 7.5, "Regular Expression Denial of Service (ReDoS) in semver.coerce."),
+        # One fixed release per major line: a single `None -> 7.5.2` range flagged semver
+        # 6.4.0-7.5.1, which the 6.x fix already covers.
+        (None, "5.7.2", "CVE-2023-26115", 7.5, "Regular Expression Denial of Service (ReDoS) in semver.coerce."),
+        ("6.0.0", "6.3.1", "CVE-2023-26115", 7.5, "Regular Expression Denial of Service (ReDoS) in semver.coerce."),
+        ("7.0.0", "7.5.2", "CVE-2023-26115", 7.5, "Regular Expression Denial of Service (ReDoS) in semver.coerce."),
     ],
     ("npm", "minimist"): [
         (None, "1.2.6", "CVE-2021-44906", 9.8, "Prototype pollution in minimist CLI argument parser."),
@@ -254,13 +258,34 @@ def parse_dependencies(file_path: Path, rel_path: str) -> list[DependencyRef]:
             data = tomllib.loads(raw)
         except tomllib.TOMLDecodeError:
             return []
+        # TOML parsing loses line numbers, and every pyproject finding used to land on
+        # line 1 - where the report fingerprint is `rule:file:line:cve` and a multi-advisory
+        # floor carries no single CVE, so `idna>=2.5`, `urllib3>=1.26` and `certifi>=2023.5.7`
+        # collapsed into one finding. Recover the real line for each declaration.
+        toml_lines = raw.splitlines()
+
+        def _declaration_line(needle: str) -> int:
+            for idx, text in enumerate(toml_lines, start=1):
+                if needle in text:
+                    return idx
+            return 1
+
         proj_deps = data.get("project", {}).get("dependencies", [])
         if isinstance(proj_deps, list):
             for entry in proj_deps:
                 if isinstance(entry, str):
                     m = REQ_SPEC_RE.match(entry)
                     if m:
-                        deps.append(DependencyRef(m.group(1), m.group(3), "PyPI", rel_path, 1, operator=m.group(2)))
+                        deps.append(
+                            DependencyRef(
+                                m.group(1),
+                                m.group(3),
+                                "PyPI",
+                                rel_path,
+                                _declaration_line(f'"{entry}"'),
+                                operator=m.group(2),
+                            )
+                        )
         poetry_deps = data.get("tool", {}).get("poetry", {}).get("dependencies", {})
         if isinstance(poetry_deps, dict):
             for pkg_name, spec in poetry_deps.items():
@@ -270,7 +295,9 @@ def parse_dependencies(file_path: Path, rel_path: str) -> list[DependencyRef]:
                 vm = SEMVER_EXTRACT_RE.match(str(ver_str).strip())
                 if vm:
                     op = ">=" if str(ver_str).strip().startswith(("^", ">=")) else "=="
-                    deps.append(DependencyRef(pkg_name, vm.group(1), "PyPI", rel_path, 1, operator=op))
+                    deps.append(
+                        DependencyRef(pkg_name, vm.group(1), "PyPI", rel_path, _declaration_line(pkg_name), operator=op)
+                    )
 
     # 3. poetry.lock / uv.lock (TOML `[[package]]`)
     elif name in ("poetry.lock", "uv.lock"):
@@ -333,6 +360,22 @@ def parse_dependencies(file_path: Path, rel_path: str) -> list[DependencyRef]:
             lock = json.loads(raw)
         except json.JSONDecodeError:
             return []
+        # JSON parsing loses line numbers, and every npm finding used to land on line 1 -
+        # where the report's fingerprint is `rule:file:line:cve`, so a second vulnerable
+        # version of a package (lodash 4.13.1 next to 4.17.11) was silently collapsed into
+        # the first one. Recover the `"<key>": {` line for each entry, in file order.
+        lock_lines = raw.splitlines()
+        cursor = 0
+
+        def _entry_line(key: str) -> int:
+            nonlocal cursor
+            needle = f'"{key}"'
+            for idx in range(cursor, len(lock_lines)):
+                if needle in lock_lines[idx]:
+                    cursor = idx + 1
+                    return idx + 1
+            return 1
+
         pkgs_v2 = lock.get("packages")
         if isinstance(pkgs_v2, dict):
             for path_key, meta in pkgs_v2.items():
@@ -343,11 +386,11 @@ def parse_dependencies(file_path: Path, rel_path: str) -> list[DependencyRef]:
                     continue
                 pkg_name = meta.get("name") if isinstance(meta.get("name"), str) else path_key.split("node_modules/")[-1]
                 if pkg_name:
-                    deps.append(DependencyRef(pkg_name, ver, "npm", rel_path, 1, operator="lock"))
+                    deps.append(DependencyRef(pkg_name, ver, "npm", rel_path, _entry_line(path_key), operator="lock"))
         elif isinstance(lock.get("dependencies"), dict):
             for pkg_name, meta in lock["dependencies"].items():
                 if isinstance(meta, dict) and isinstance(meta.get("version"), str):
-                    deps.append(DependencyRef(pkg_name, meta["version"], "npm", rel_path, 1, operator="lock"))
+                    deps.append(DependencyRef(pkg_name, meta["version"], "npm", rel_path, _entry_line(pkg_name), operator="lock"))
 
     # 7. yarn.lock (v1 & Berry)
     elif name == "yarn.lock":
@@ -576,22 +619,25 @@ def scan_dependencies_sca(
     warnings_out: list[str] | None = None,
 ) -> list[Finding]:
     findings: list[Finding] = []
-    seen_keys: set[tuple[str, str, str]] = set()
+    seen_keys: set[tuple[str, ...]] = set()
 
+    # The version belongs in the dedupe key: an npm lockfile can pin several major versions of
+    # the same package, and keying on (manifest, name, CVE) dropped the later ones entirely
+    # (lodash 4.13.1 disappeared because 4.17.11 already reported the same worst CVE).
     for dep in deps:
         for f in _check_offline_advisories(dep):
-            k = (f.file_path, dep.name.lower(), f.cve)
+            k = (f.file_path, dep.name.lower(), dep.version, f.cve)
             if k not in seen_keys:
                 seen_keys.add(k)
                 findings.append(f)
 
     if not offline and deps:
         for f in _query_osv_batch(deps, warnings_out=warnings_out):
-            k = (f.file_path, f.title.lower(), f.cve)
+            k_osv = (f.file_path, f.title.lower(), f.cve)
             # Avoid duplicating same CVE already caught by offline advisory on the same manifest
             dup_cve = any(existing.file_path == f.file_path and existing.cve == f.cve for existing in findings)
-            if not dup_cve and k not in seen_keys:
-                seen_keys.add(k)
+            if not dup_cve and k_osv not in seen_keys:
+                seen_keys.add(k_osv)
                 findings.append(f)
 
     return findings
