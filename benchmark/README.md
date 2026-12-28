@@ -3,7 +3,7 @@
 This directory contains a reproducible benchmark suite for measuring Khopesh's real-world accuracy across two domains:
 
 1. **SAST & Secrets (`benchmark/sast_corpus/` + `benchmark/run_sast_benchmark.py`)**: A 61-file labeled corpus (48 Python, 13 JavaScript/TypeScript) measuring precision, recall, and F1 per CWE and overall, with optional side-by-side comparison against [Bandit](https://bandit.readthedocs.io/) on the Python subset.
-2. **Network Fingerprinting & CVE Recall (`benchmark/docker-compose.yml` + `benchmark/ground_truth.json` + `benchmark/run_network_benchmark.py`)**: Six version-pinned official Docker images bound exclusively to `127.0.0.1`, measuring service detection rate, exact version accuracy, and must-detect CVE recall, with optional side-by-side comparison against `nmap -sV`.
+2. **Network Fingerprinting & CVE Recall (`benchmark/docker-compose.yml` + `benchmark/ground_truth.json` + `benchmark/run_network_benchmark.py`)**: Six version-pinned official Docker images bound exclusively to `127.0.0.1`, measuring service detection rate, exact version accuracy, and must-detect CVE recall, with optional side-by-side comparison against `nmap -sV`. The harness writes `benchmark/results/network_results.md` and `.json` when you run it; those files are **not committed** (they depend on the Docker images, host timing and `nmap` version you have), so run it yourself or read the artifact from the Benchmark workflow run.
 
 The goal is honest measurement, not tuning the scanner to pass a test suite. Deliberately hard cases (interprocedural taint, container/dict taint, aliased imports, sanitizer functions, and unimplemented CWE classes such as `CWE-330`) are included so misses and false positives are visible.
 
@@ -34,7 +34,9 @@ Options:
 - `--timeout SECONDS`: Per-port TCP probe timeout (default `2.5`).
 - `--no-nmap`: Skip side-by-side `nmap -sV -Pn` comparison even when `nmap` is installed.
 
-The GitHub Actions workflow in `.github/workflows/benchmark.yml` runs both benchmarks automatically on manual dispatch (`workflow_dispatch`) and on a weekly schedule, publishing the results to `$GITHUB_STEP_SUMMARY` and uploading `benchmark/results/` as an artifact.
+The GitHub Actions workflow in `.github/workflows/benchmark.yml` runs both benchmarks automatically on manual dispatch (`workflow_dispatch`) and on a weekly schedule, publishing the results to `$GITHUB_STEP_SUMMARY` and uploading `benchmark/results/` as an artifact. Only the SAST results (`benchmark/results/sast_results.md` / `.json`) are committed, because they are deterministic; the network numbers live in the workflow artifact.
+
+The SAST numbers below were re-measured at 1.3.0 (2026-12-28) and are unchanged from the previous release: the scoring and scope changes in 1.3.0 do not touch detection.
 
 ## Methodology
 
@@ -58,9 +60,9 @@ The GitHub Actions workflow in `.github/workflows/benchmark.yml` runs both bench
 - **Bandit import-level warnings**: Bandit emits separate low-severity warnings for imports (`B404` for `import subprocess`, `B403` for `import pickle`) as well as `B603`/`B607` on safe `subprocess.run([...])` calls and constant shell commands. Under strict count-based scoring, those extra warnings count as false positives; teams using Bandit in practice typically filter by severity/confidence (`-ll -ii`) or skip `B404`/`B603`.
 - **Single-pass local network setup**: Docker containers bound to `127.0.0.1` have sub-millisecond RTT and no firewall/IDS interference, representing a best-case network transport environment.
 
-## Latest Local SAST Results
+## Latest SAST Results
 
-Measured locally on Python 3.11.9 against `benchmark/sast_corpus/` (61 files: 48 Python, 13 JS/TS):
+Measured with `python benchmark/run_sast_benchmark.py` against `benchmark/sast_corpus/` (61 files: 48 Python, 13 JS/TS). Regenerate with that command; the committed tables below come from `benchmark/results/sast_results.md`:
 
 ### Overall Accuracy
 

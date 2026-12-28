@@ -1,135 +1,275 @@
-# Khopesh
+<h1 align="center">Khopesh</h1>
 
-[![CI](https://github.com/andronagy48-sudo/Khopesh/actions/workflows/ci.yml/badge.svg)](https://github.com/andronagy48-sudo/Khopesh/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/khopesh-sec)](https://pypi.org/project/khopesh-sec/)
-[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Khopesh%20Action-22c55e)](https://github.com/marketplace/actions/khopesh-security-scanner)
-[![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/)
-[![Engines](https://img.shields.io/badge/engines-9%20NetSec%20%26%20AppSec-8b5cf6)](#nine-detection-engines)
-[![SARIF](https://img.shields.io/badge/output-SARIF%202.1.0%20%7C%20CycloneDX%201.5%20%7C%20HTML-0ea5e9)](#)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+<p align="center"><b>One command that scans a repo — or a subnet — and tells you what to fix first.</b></p>
 
-**Khopesh** (`v1.2.2`) is a zero-dependency, 9-engine network, CI/CD, and application vulnerability scanner built in Python 3.11+. Point it at an **authorized IPv4/IPv6 host, CIDR subnet (up to `/16`), packet capture, web URL, or source code repository** — it discovers open ports, fingerprints services across arbitrary ports, prioritizes CVEs with **CISA KEV** and **FIRST EPSS**, audits GitHub Actions workflows, exports **CycloneDX v1.5 SBOMs**, and supports inline suppression (`# khopesh: ignore[...]`) and `--baseline` diffing for CI/CD gates.
+<p align="center">
+  <a href="https://github.com/andronagy48-sudo/Khopesh/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/andronagy48-sudo/Khopesh/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://pypi.org/project/khopesh-sec/"><img alt="PyPI" src="https://img.shields.io/pypi/v/khopesh-sec.svg"></a>
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-blue.svg">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green.svg">
+</p>
 
----
+![Khopesh scanning the deliberately vulnerable demo app](docs/demo.png)
 
-## Nine Detection Engines
+Khopesh is a security scanner for the moment you just want an answer. Point it at
+a folder and it reads the code, the dependencies, the Dockerfiles, the CI workflows
+and the web config, then prints a short list of findings with a fix for each one.
+Point it at an IP, a hostname or a CIDR range and it does the same for open ports,
+service versions, CVEs, TLS and HTTP headers.
 
-### Network, Infrastructure & SOC Engines
-1. **Network IPv4/IPv6 Port, Service Version & Hybrid CVE Scanner (`KHOPESH-SCAN-*`):**
-   - Scans authorized IPv4/IPv6 hosts, hostnames, or CIDR subnets up to `/16` (IPv4) / `/112` (IPv6) with ICMP/ARP/NDP/OUI/NetBIOS/OS discovery.
-   - Performs **port-agnostic multi-stage probing** (server-first greeting + client-first HTTP/TLS fallback on arbitrary ports) and normalized version range comparison (SemVer, PEP 440, OpenSSH `p1`/`p2`, OpenSSL letter suffixes, `last_affected`, and `introduced_exclusive`).
-   - **Hybrid Vulnerability & Threat Intelligence (`cve_intel.py`, `intel_updater.py`, `threat_intel.py`):** Loads schema v2 databases refreshed from **NIST NVD CVE API 2.0**, **OSV.dev**, **CISA KEV**, and **FIRST EPSS** via `khopesh update-db` (and weekly GitHub Actions), supplemented online by live NVD CPE 2.3 and FIRST EPSS lookups with 24h local caching.
-2. **PCAP Network Traffic Forensics Engine (`KHOPESH-NET-*`):**
-   - Pure-Python binary `libpcap` (`.pcap` / `.cap`) parser detecting **TCP SYN port scan sweeps** (`CWE-200`), **cleartext FTP/HTTP Basic credentials** (`CWE-319`, redacted), and **SMBv1 negotiations** (`CVE-2017-0144`).
-3. **Endpoint Socket, Process, Firewall & Reverse-Shell SOC Auditor (`KHOPESH-HOST-*`):**
-   - White-box host endpoint auditor (`audit-host`) correlating active sockets with **Process Names & PIDs**, checking **Windows Firewall / UFW** state, flagging exposed admin/DB listeners, and detecting **Bind/Reverse Shells & C2 ports** (MITRE ATT&CK `T1059` / `T1571`).
-4. **Passive TLS & HTTP Security Headers Auditor (`KHOPESH-WEB-*`):**
-   - Single passive TLS & HTTP compliance check verifying TLS version, HSTS, CSP, clickjacking headers, `nosniff`, version banner disclosure, and `Set-Cookie` flags.
-
-### Application, Supply-Chain & CI/CD Engines
-5. **SAST Engine (`KHOPESH-SAST-*`):**
-   - Python AST with intraprocedural variable & taint tracking (`CWE-89`, `CWE-78`, `CWE-95`, `CWE-502`, context-aware `CWE-327`, `CWE-295`, `CWE-377`, `CWE-489`) plus a JavaScript/TypeScript lexical comment & static-literal stripper (`CWE-79`, `CWE-95`, `CWE-78`).
-6. **Secret & Shannon Entropy Engine (`KHOPESH-SEC-*`):**
-   - Signature + Shannon entropy detection (`CWE-798`) with automatic snippet redaction.
-7. **Dependency CVE / SCA Engine & CycloneDX v1.5 SBOM (`KHOPESH-SCA-*`):**
-   - Parses manifests and lockfiles (`requirements.txt`, `pyproject.toml`, `poetry.lock`, `uv.lock`, `Pipfile.lock`, `package.json`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`), queries OSV.dev with CVSS/severity extraction, enriches CVEs with CISA KEV & FIRST EPSS, and exports **CycloneDX v1.5 JSON SBOMs** (`khopesh sbom` or `--sbom`).
-8. **Container & Config Hardening Engine (`KHOPESH-CFG-*`):**
-   - Audits `Dockerfile`, `docker-compose.yml`, and web configs (`next.config.js`, `nginx.conf`, `vercel.json`, `netlify.toml`).
-9. **GitHub Actions CI/CD Supply-Chain Engine (`KHOPESH-GHA-*`):**
-   - Audits `.github/workflows/*.yml` and `action.yml` for dangerous `pull_request_target` / `workflow_run` head checkouts (`KHOPESH-GHA-001`), script injection via untrusted `${{ github.event.* }}` contexts (`KHOPESH-GHA-002`), unpinned actions/reusable workflows/Docker tags (`KHOPESH-GHA-003`), missing or `write-all` permissions (`KHOPESH-GHA-004`), `ACTIONS_ALLOW_UNSECURE_COMMANDS` (`KHOPESH-GHA-005`), `secrets: inherit` (`KHOPESH-GHA-006`), persisted checkout credentials (`KHOPESH-GHA-007`), and `self-hosted` runners exposed to PRs (`KHOPESH-GHA-008`).
+It has **no runtime dependencies** on Python 3.11+ (one small `tomli` shim on 3.10),
+it ships with its own offline CVE / CISA KEV / FIRST EPSS data, and it never sends
+your source code anywhere. Everything is one `pip install` and one command.
 
 ---
 
-## Benchmarks (Honest Measurement)
-
-Full methodology, corpus fixtures, known biases, and miss/FP breakdowns are published in [`benchmark/README.md`](benchmark/README.md) and run weekly in [`.github/workflows/benchmark.yml`](.github/workflows/benchmark.yml).
-
-### SAST Corpus Results (61 Labeled Files: 48 Python, 13 JS/TS)
-
-| Tool | Scope | Files | TP | FP | FN | Precision | Recall | F1 |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Khopesh v1.2.1** | All (Python + JS/TS) | 61 | 31 | 3 | 7 | **91.2%** | **81.6%** | **86.1%** |
-| **Khopesh v1.2.1** | Python only | 48 | 24 | 2 | 7 | **92.3%** | **77.4%** | **84.2%** |
-| Bandit 1.9.4 | Python only | 48 | 26 | 17 | 5 | 60.5% | 83.9% | 70.3% |
-
-*Known gaps measured by the hard test cases (documented transparently):* interprocedural taint across helper returns, dict/list subscript taint, aliased imports (`from os import system as s`), insecure `random` token detection, and sanitizer recognition (`shlex.quote`, `DOMPurify.sanitize`).
-
----
-
-## Quick Start
-
-### Installation
+## Install and first scan (30 seconds)
 
 ```bash
 pip install khopesh-sec
+khopesh scan .
 ```
 
-Or install from source for development:
+That is the whole setup. `khopesh` is on your PATH; `python -m khopesh` works too.
+
+On the demo app in this repo (`examples/vulnerable-app`, deliberately insecure) the
+output looks like this:
+
+```text
+======================================================================
+  Khopesh v1.3.0 — Multi-Engine Vulnerability Assessment
+======================================================================
+  Target        : examples/vulnerable-app
+  Engines       : CICD, CONFIG, PCAP, SAST, SCA, SECRETS
+  Files Scanned : 4 (0.02s)
+  Posture Score : 0/100 (Grade F)
+  Policy Issues : 0
+----------------------------------------------------------------------
+  CRITICAL: 3  |  HIGH: 7  |  MEDIUM: 1  |  LOW: 0  |  INFO: 0  |  TOTAL: 11
+======================================================================
+  [CRITICAL] [EPSS 6.2%] KHOPESH-SCA-001 [CVE-2020-14343] Vulnerable dependency: pyyaml 5.3.1 (1 advisory(ies): CVE-2020-14343)
+             at requirements.txt:2
+             | pyyaml (5.3.1)
+             How to Close / Fix:
+               Upgrade `pyyaml` to version `5.4` or newer.
+
+  [CRITICAL] KHOPESH-SAST-006 [CWE-89] Potential SQL Injection via dynamic query string
+             at app.py:15
+             | return conn.execute(query).fetchall()
+             How to Close / Fix:
+               Use parameterized queries (`cursor.execute('SELECT * FROM users WHERE id = ?', (user_id,))`).
+
+  [HIGH    ] KHOPESH-SEC-007 [CWE-798] High-Entropy Hardcoded Secret (API_KEY)
+             at app.py:9
+             | API_KEY = "q7Zp...o4P"
+             How to Close / Fix:
+               Move sensitive credentials to `.env` (excluded via `.gitignore`) or cloud secret storage.
+```
+
+Every finding carries the location and a concrete fix, plus a CWE where the rule has one. Findings are
+sorted by what to fix first: CISA KEV (actively exploited) first, then EPSS score,
+then severity.
+
+---
+
+## Where Khopesh fits
+
+Khopesh is not trying to replace Semgrep, Snyk or a full platform. It is for the
+case where those are too heavy: a student laptop, a small team with no security
+budget, a first pass before a code review, a lab machine you want to check over
+lunch. One command, no account, no cloud upload, no dashboard to learn.
+
+Pick it when you want:
+
+- **One tool for code *and* network.** `khopesh scan .` and `khopesh netscan 192.168.1.0/24` share the same report formats.
+- **Offline by default.** CVE, KEV and EPSS data is bundled; `--offline` gives the same results with no network at all.
+- **A score you can defend.** The posture score is size-normalised and separates hygiene issues from vulnerabilities — see [docs/scoring.md](docs/scoring.md).
+- **Reports you can attach.** HTML dashboard, SARIF for GitHub code scanning, JSON, Markdown, CycloneDX SBOM.
+
+Do **not** pick it when you need deep data-flow analysis across many files, a
+managed policy engine, or continuous monitoring. Khopesh is a fast first pass with
+honest limits — [benchmark/README.md](benchmark/README.md) publishes what it misses.
+
+---
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `khopesh scan [TARGET]` | Scan a directory, a single file, or an IP / hostname / CIDR (auto-detected). Default target: `.` |
+| `khopesh netscan TARGET` | Port + service + CVE scan of an IPv4/IPv6 host or subnet (up to /16) |
+| `khopesh sbom [TARGET]` | CycloneDX v1.5 JSON SBOM of the project's dependencies |
+| `khopesh pcap FILE` | Forensics on a `.pcap`/`.cap`: port scans, cleartext auth, SMBv1 |
+| `khopesh audit-host` | Audit this machine's listening ports for risky wildcard exposure |
+| `khopesh headers URL` | Passive TLS + HTTP security header audit of one URL |
+| `khopesh db-info` | Show the bundled CVE / KEV / EPSS data and its provenance |
+| `khopesh update-db` | Refresh the local CVE / KEV / EPSS databases from official APIs |
+
+### `khopesh scan`
+
+| Flag | Default | Meaning |
+| --- | --- | --- |
+| `TARGET` | `.` | Directory, file, IPv4/IPv6 address, hostname, or CIDR |
+| `--engines LIST` | all | `sast,secrets,sca,config,cicd,pcap` (comma-separated) |
+| `--include-tests` | off | Also scan `tests/`, `examples/`, `docs/`, `vendor/` (skipped by default) |
+| `--exclude GLOB` | — | Extra path glob to skip (repeatable; `.khopeshignore` also works) |
+| `--offline` | off | No live OSV/NVD/EPSS lookups |
+| `--sbom FILE` | — | Also write a CycloneDX SBOM |
+| `--ports`, `--timeout`, `--max-hosts` | see `--help` | Port list, per-port timeout, CIDR host cap for IP targets |
+| `--html FILE` / `--sarif FILE` / `--json FILE` / `--md FILE` | — | Write that report format |
+| `--baseline FILE` | — | Only report findings that are new since a previous JSON report |
+| `--fail-on LEVEL` | `none` | Exit 1 if a *security* finding at or above `critical/high/medium/low` exists |
+| `--no-color` | off | Plain output for logs |
+
+### `khopesh netscan`, `pcap`, `audit-host`, `headers`
+
+All four accept the same report flags (`--html`, `--sarif`, `--json`, `--md`,
+`--baseline`, `--fail-on`, `--no-color`). `netscan` adds `--ports`, `--timeout`,
+`--max-hosts`, `--offline`; `headers` adds `--timeout`.
+
+Exit codes: `0` clean, `1` a `--fail-on` gate tripped, `2` bad usage or target.
+
+---
+
+## What each engine checks
+
+| Engine | Checks |
+| --- | --- |
+| SAST | SQL injection, command injection, `eval`/`exec`, `pickle`/YAML deserialisation, TLS verification off, `debug=True`, `mktemp`, weak hashes — Python AST + JS/TS patterns |
+| Secrets | AWS/GitHub/Stripe/Slack tokens, private key blocks, frontend-exposed server secrets, high-entropy assignments |
+| SCA | `requirements.txt`, `pyproject.toml`, `poetry.lock`, `uv.lock`, `Pipfile.lock`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` against the bundled CVE database and OSV.dev |
+| Config | Dockerfile / Compose hardening, web server config, permissive CORS, CSP `unsafe-eval` |
+| CI/CD | GitHub Actions: `pull_request_target` + checkout, script injection, unpinned actions, broad `permissions`, self-hosted runners |
+| PCAP | SYN scans, cleartext Basic auth, SMBv1 negotiation |
+| Network | Open ports, service/version fingerprint, CVE matching, TLS certificate and protocol issues |
+| Web | TLS version, HSTS, CSP, `X-Frame-Options`, `nosniff`, cookie flags, banner disclosure |
+
+The full rule list, with severity and CWE for every rule id, is in
+[docs/rules.md](docs/rules.md).
+
+---
+
+## What gets scanned
+
+Khopesh skips what is not shipped: `.git`, virtualenvs, `node_modules`, build
+output — and, since 1.3.0, **`tests/`, `examples/`, `docs/`, `vendor/` and
+fixtures**. Test suites are full of deliberately broken code (`verify=False`,
+`pickle` round-trips, `debug=True`); scanning them made clean libraries look
+broken. Pass `--include-tests` to include them anyway, and the report tells you
+when directories were skipped.
+
+Files over 2 MB are skipped (25 MB for `.pcap`). Use `.khopeshignore` for
+anything project-specific.
+
+## The score
+
+`100 - weighted findings`, damped by project size, with a cap for
+critical/high findings and hygiene issues scored separately:
+
+| | |
+| --- | --- |
+| Weights | CRITICAL 20 · HIGH 8 · MEDIUM 3 · LOW 1 · INFO 0 |
+| Size damping | penalty ÷ √(files scanned ÷ 25) |
+| Caps | any CRITICAL ≤ 55, any HIGH ≤ 80 |
+| Policy findings | reported but excluded from the score (max 8 points of deduction) |
+| Grades | A ≥ 90 · B ≥ 75 · C ≥ 60 · D ≥ 40 · F < 40 |
+
+Worked examples, including two real open-source projects, are in
+[docs/scoring.md](docs/scoring.md).
+
+**Policy findings** are hygiene, not vulnerabilities: an unpinned floor like
+`requests>=2.0` may resolve to a patched release, so it is reported once per
+dependency as `KHOPESH-SCA-003` and kept out of the score and out of `--fail-on`.
+
+## CI gate
+
+```yaml
+- run: pip install khopesh-sec
+- run: khopesh scan . --fail-on high --sarif khopesh.sarif --baseline .khopesh-baseline.json
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with:
+    sarif_file: khopesh.sarif
+```
+
+`--baseline` compares against an earlier JSON report and reports only new
+findings, so you can adopt the gate on a codebase that already has findings.
+
+## Network scanning
+
+```bash
+khopesh netscan 192.168.1.10 --ports 22,80,443,3306
+khopesh scan 192.168.1.0/24 --ports 1-1024 --json lan.json
+khopesh audit-host
+khopesh pcap capture.pcap
+khopesh headers https://example.com
+```
+
+Only scan hosts you own or have written permission to test. Unauthorised scanning
+is illegal in most places; `netscan` deliberately caps CIDR scans at /16.
+
+## Keeping the data fresh
+
+```bash
+khopesh db-info                 # what is bundled, and where it came from
+khopesh update-db               # refresh CVE + KEV + EPSS from official APIs
+NVD_API_KEY=... khopesh update-db --sources nvd,kev,epss
+```
+
+`update-db` writes to your user data directory, so the packaged data stays
+untouched and upgrades are safe.
+
+## Troubleshooting
+
+**`pip install khopesh-sec` fails on Python 3.10.** Fixed in 1.3.0 — 3.10 is
+supported again (3.10–3.13 are tested in CI). If you are pinned to an older
+release, upgrade.
+
+**The score is F but I only have test code flagged.** You are on an older version
+that scanned `tests/`. On 1.3.0+ those directories are skipped by default; check
+the warning line in the report, and use `--include-tests` only when you mean it.
+
+**My project has dozens of "unpinned floor" findings.** Those are policy findings
+(`KHOPESH-SCA-003`), one per dependency, not scored, and they never trip
+`--fail-on`. Pin your floors or add a lockfile and they disappear.
+
+**A finding is a false positive.** Suppress it inline — `# khopesh: ignore[KHOPESH-SAST-006]`
+on the same line, or `# khopesh: ignore-next-line[KHOPESH-SAST-006]` above it — or
+permanently with `--baseline`. Please also open an issue: precision reports are the
+most useful kind.
+
+**`--fail-on high` exits 1 in CI but I expected it to pass.** The gate only counts
+security findings, so a real HIGH/CRITICAL is present. Run without `--fail-on` to
+see the list, and use `--baseline` to gate only on new findings.
+
+**Live lookups fail behind a proxy or on an air-gapped machine.** Add `--offline`;
+results then come from the bundled database. Warnings in the report say when a live
+lookup was skipped.
+
+**`khopesh: command not found`.** Use `python -m khopesh`, or check that your
+`pip` and your `python` are the same interpreter (`python -m pip install khopesh-sec`).
+
+**The HTML report is blank.** It is a single self-contained file with inline
+JavaScript; open it in a normal browser tab rather than a text preview.
+
+## Development
 
 ```bash
 git clone https://github.com/andronagy48-sudo/Khopesh.git
 cd Khopesh
 pip install -e ".[dev]"
+pytest -q --cov=khopesh          # coverage gate: 80%
+ruff check khopesh tests
+mypy khopesh                     # strict
+python benchmark/run_sast_benchmark.py   # precision / recall on the labelled corpus
 ```
 
-### Usage Examples
+CI runs all of that on Python 3.10, 3.11, 3.12 and 3.13. Contributions are
+welcome; please keep the tests green and add a `CHANGELOG.md` entry for behaviour
+changes.
 
-```bash
-# 1. Refresh authoritative CVE, CISA KEV, and FIRST EPSS databases locally
-khopesh update-db
-khopesh db-info
+## License and security policy
 
-# 2. Scan an IPv4/IPv6 host or CIDR subnet (up to /16) for open ports, versions, KEV/EPSS CVEs
-khopesh netscan 192.168.1.10 --html net_report.html
-khopesh netscan 2001:db8::1 --ports 22,80,443,8080
-
-# 3. Scan a repository (SAST + Secrets + SCA + Config + GitHub Actions CI/CD + PCAP)
-#    with inline `# khopesh: ignore[RULE-ID]`, `.khopeshignore`, `--baseline`, SARIF, and CycloneDX SBOM
-khopesh scan ./my-app --sarif results.sarif --sbom bom.cdx.json --fail-on high
-khopesh scan ./my-app --baseline previous.json --exclude "vendor/**" --fail-on medium
-
-# 4. Export a standalone CycloneDX v1.5 JSON SBOM
-khopesh sbom ./my-app -o bom.cdx.json
-
-# 5. Audit local endpoint sockets, PIDs, firewall state, and C2/reverse-shell indicators
-khopesh audit-host --html host_edr.html
-
-# 6. Analyze a packet capture (.pcap) or passively audit a URL's TLS & HTTP headers
-khopesh pcap ./traffic.pcap --html pcap_report.html
-khopesh headers https://andro-dev.com --html web_headers.html
-```
-
-### Use as a GitHub Action
-
-```yaml
-- name: Run Khopesh
-  uses: andronagy48-sudo/Khopesh@main
-  with:
-    path: "."
-    fail-on: "high"
-    sarif-file: "khopesh.sarif"
-    sbom-file: "bom.cdx.json"
-```
-
----
-
-## Quality Gates (Lint, Strict Typecheck & Coverage)
-
-```bash
-ruff check khopesh tests benchmark
-mypy khopesh
-pytest -v --cov=khopesh --cov-report=term-missing --cov-fail-under=80
-```
-
----
-
-## Responsible Use
-
-Khopesh is an **authorized vulnerability assessment, hardening, and SOC analysis framework**. Only run `netscan` / `headers` against hosts, lab environments, and networks that you own or have explicit permission to assess.
-
----
-
-## Author
-
-**Andro Nagy** — Aspiring SOC Analyst & Cybersecurity Student  
-Portfolio: [https://andro-dev.com/](https://andro-dev.com/) · LinkedIn: [Andro Nagy](https://www.linkedin.com/in/andro-nagy-a302b8334) · TryHackMe: [Andro48](https://tryhackme.com/p/Andro48)
+MIT — see [LICENSE](LICENSE). To report a vulnerability in Khopesh itself, read
+[SECURITY.md](SECURITY.md) first: please do not open a public issue for a
+security bug.

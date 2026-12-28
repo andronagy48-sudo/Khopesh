@@ -1,6 +1,6 @@
 # Khopesh SAST & Secrets Benchmark Results
 
-- **Generated:** 2026-11-28T16:35:15Z
+- **Generated:** 2026-12-28T15:04:18Z
 - **Corpus:** 61 files (48 Python, 13 JavaScript/TypeScript)
 
 ## Overall Accuracy
