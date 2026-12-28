@@ -1,4 +1,4 @@
-# How the posture score works
+# How the posture score works - Khopesh (khopesh-sec)
 
 The score answers one question: *how much work does this codebase need before you
 would ship it?* It is 0–100, where 100 is clean, and it comes with a letter grade.

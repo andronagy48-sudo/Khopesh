@@ -124,7 +124,7 @@ def format_terminal_summary(report: ScanReport, color: bool = True) -> str:
     unit_label = "Ports Probed  " if report.host_profiles else "Files Scanned "
     out: list[str] = [
         f"{c('BOLD')}======================================================================{c('RESET')}",
-        f"{c('BOLD')}  Khopesh v{__version__} — Multi-Engine Vulnerability Assessment{c('RESET')}",
+        f"{c('BOLD')}  Khopesh (khopesh-sec) v{__version__} — Multi-Engine Vulnerability Assessment{c('RESET')}",
         f"{c('BOLD')}======================================================================{c('RESET')}",
         f"  Target        : {report.target_path}",
         f"  Engines       : {', '.join(report.engines_enabled)}",

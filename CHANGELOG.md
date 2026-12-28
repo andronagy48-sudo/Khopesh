@@ -4,6 +4,40 @@ All notable changes to Khopesh are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **The GitHub Action has a test.** `.github/workflows/action-selftest.yml` runs the composite
+  action against `examples/vulnerable-app`, a clean directory and a baselined re-scan, and
+  asserts the exit status, SARIF, JSON report, CycloneDX SBOM, `findings-count` output and the
+  `engines` / `exclude` / `baseline` inputs. `action.yml` gained a `json-file` input (so a run
+  can produce the baseline the next run consumes) plus `json-file` and `findings-count`
+  outputs, and passes `--no-color`.
+- **Real-world benchmark** (`benchmark/real_world/`): four public repositories scanned at a
+  pinned commit, dependency advisories verified against the bundled database by
+  `verify_sca.py`, every other finding reviewed by hand with the verdict and the reason
+  recorded in `review_labels.json`.
+
+### Fixed
+
+- **A second vulnerable version of a package disappeared.** Findings were deduplicated on
+  (manifest, package, CVE), so a lockfile holding lodash 4.17.11 and 4.13.1 reported only one
+  of them. Deduplication now includes the version, and `package-lock.json` and
+  `pyproject.toml` entries carry their real line numbers instead of line 1, which is also what
+  made the report fingerprints collide.
+- **A fixed npm `semver` was reported as vulnerable.** The curated fallback range for
+  CVE-2023-26115 was `everything below 7.5.2`, which flagged 6.4.0-7.5.1 even though the 6.x
+  fix shipped in 6.3.1. The curated entry now has one range per major line.
+- **Unpinned floors in one `pyproject.toml` collapsed into one finding**, because they all
+  pointed at line 1 and a multi-advisory floor carries no single CVE for the fingerprint.
+
+### Changed
+
+- The displayed name is **Khopesh (khopesh-sec)** in the README, the CLI banner, the docs, the
+  action name and the PyPI summary, so search results stop mixing it up with the other
+  repositories called Khopesh. The package name stays `khopesh-sec`.
+
 ## [1.3.0] — 2026-12-28
 
 This release is mostly about **trust in the output**: fewer findings that are not

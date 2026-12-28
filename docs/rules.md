@@ -1,4 +1,4 @@
-# Rule reference
+# Rule reference - Khopesh (khopesh-sec)
 
 Every finding Khopesh emits has a stable rule id (`KHOPESH-<ENGINE>-<NUMBER>`), a
 severity, and a CWE. Use the rule id in an inline suppression

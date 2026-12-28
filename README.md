@@ -1,4 +1,4 @@
-<h1 align="center">Khopesh</h1>
+<h1 align="center">Khopesh (khopesh-sec)</h1>
 
 <p align="center"><b>One command that scans a repo — or a subnet — and tells you what to fix first.</b></p>
 
@@ -37,7 +37,7 @@ output looks like this:
 
 ```text
 ======================================================================
-  Khopesh v1.3.0 — Multi-Engine Vulnerability Assessment
+  Khopesh (khopesh-sec) v1.3.0 — Multi-Engine Vulnerability Assessment
 ======================================================================
   Target        : examples/vulnerable-app
   Engines       : CICD, CONFIG, PCAP, SAST, SCA, SECRETS
@@ -59,11 +59,13 @@ output looks like this:
              How to Close / Fix:
                Use parameterized queries (`cursor.execute('SELECT * FROM users WHERE id = ?', (user_id,))`).
 
-  [HIGH    ] KHOPESH-SEC-007 [CWE-798] High-Entropy Hardcoded Secret (API_KEY)
-             at app.py:9
-             | API_KEY = "q7Zp...o4P"
+  [CRITICAL] KHOPESH-SAST-001 [CWE-95] Dangerous dynamic code execution via eval()
+             at app.py:35
+             | return eval(expression)
              How to Close / Fix:
-               Move sensitive credentials to `.env` (excluded via `.gitignore`) or cloud secret storage.
+               Replace `eval()` with `ast.literal_eval()` for safe data parsing or explicit dispatch tables.
+
+  ... 8 more findings (HIGH and MEDIUM), each with the same location, evidence and fix
 ```
 
 Every finding carries the location and a concrete fix, plus a CWE where the rule has one. Findings are
@@ -71,6 +73,29 @@ sorted by what to fix first: CISA KEV (actively exploited) first, then EPSS scor
 then severity.
 
 ---
+
+## Accuracy on real code
+
+The tool is measured two ways, and both publish the misses.
+
+- **Labelled corpus** (`benchmark/sast_corpus/`, 61 files with known expected CWEs): 91.2%
+  precision and 81.6% recall on its own rules, side by side with Bandit on the same Python
+  subset. Details in [benchmark/README.md](benchmark/README.md).
+- **Four public repositories** (`benchmark/real_world/`, reviewed by hand at a pinned commit):
+  373 dependency advisories, all confirmed against the bundled NVD/OSV data, 0 invented and 0
+  missed; 19 code and CI findings, 14 true positives and 5 false positives. Every false
+  positive was a SAST rule firing on a library's own intentional `exec`, `pickle` or `sha1` -
+  the honest weak spot is framework code, and
+  [benchmark/real_world/README.md](benchmark/real_world/README.md) lists each verdict.
+
+| Repository | Findings | Dependency advisories | Code/CI true positive | Code/CI false positive |
+| --- | ---: | ---: | ---: | ---: |
+| psf/requests | 4 | 18 | 0 | 0 |
+| pallets/flask | 10 | 54 | 0 | 3 |
+| pallets/jinja | 17 | 54 | 3 | 5 |
+| OWASP/NodeGoat | 74 | 247 | 11 | 0 |
+
+OWASP Benchmark is a Java benchmark and Khopesh has no Java rules, so it is not scored there.
 
 ## Where Khopesh fits
 
