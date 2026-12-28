@@ -42,6 +42,8 @@ def to_markdown_report(report: ScanReport) -> str:
         lines.append(f"- **Inline Suppressed:** `{report.suppressed_count}`")
     if report.baseline_filtered_count:
         lines.append(f"- **Baseline Filtered (Pre-existing):** `{report.baseline_filtered_count}`")
+    if report.policy_count:
+        lines.append(f"- **Policy / Hygiene Findings (not scored):** `{report.policy_count}`")
     lines.append("")
 
     if report.warnings:
@@ -89,15 +91,18 @@ def to_markdown_report(report: ScanReport) -> str:
 
     for idx, f in enumerate(report.findings, start=1):
         meta_parts = [x for x in (f.category.value, f.cwe, f.cve, f.owasp) if x]
+        if f.policy:
+            meta_parts.append("Policy / hygiene (excluded from score)")
         if f.kev:
             meta_parts.append("CISA KEV (Actively Exploited)")
         if f.epss is not None:
             meta_parts.append(f"EPSS {f.epss * 100:.1f}%")
         meta = " | ".join(meta_parts)
         kev_prefix = "[CISA KEV] " if f.kev else ""
+        policy_prefix = "[POLICY] " if f.policy else ""
         lines.extend(
             [
-                f"### {idx}. {kev_prefix}[{f.severity.value}] {f.title} (`{f.rule_id}`)",
+                f"### {idx}. {kev_prefix}{policy_prefix}[{f.severity.value}] {f.title} (`{f.rule_id}`)",
                 f"- **Location:** `{f.file_path}:{f.line}`",
                 f"- **Classification:** {meta}",
                 f"- **Description:** {f.description}",
@@ -125,6 +130,11 @@ def format_terminal_summary(report: ScanReport, color: bool = True) -> str:
         f"  Engines       : {', '.join(report.engines_enabled)}",
         f"  {unit_label}: {report.files_scanned} ({report.duration_seconds:.2f}s)",
         f"  Posture Score : {c('GREEN') if report.security_score >= 80 else c('CRITICAL')}{report.security_score}/100 (Grade {report.grade}){c('RESET')}",
+        (
+            f"  Policy Issues : {report.policy_count} (hygiene, excluded from score)"
+            if report.policy_count
+            else "  Policy Issues : 0"
+        ),
         "----------------------------------------------------------------------",
         (
             f"  CRITICAL: {c('CRITICAL')}{counts['CRITICAL']}{c('RESET')}  |  "
@@ -199,9 +209,10 @@ def format_terminal_summary(report: ScanReport, color: bool = True) -> str:
         sev_col = c(f.severity.value)
         ref = f" [{f.cve or f.cwe}]" if (f.cve or f.cwe) else ""
         kev_tag = f" {c('CRITICAL')}[CISA KEV]{c('RESET')}" if f.kev else ""
+        policy_tag = f" {c('INFO')}[POLICY]{c('RESET')}" if f.policy else ""
         epss_tag = f" {c('MEDIUM')}[EPSS {f.epss * 100:.1f}%]{c('RESET')}" if f.epss is not None else ""
         out.append(
-            f"  {sev_col}[{f.severity.value:<8}]{c('RESET')}{kev_tag}{epss_tag} {c('BOLD')}{f.rule_id}{c('RESET')}{ref} "
+            f"  {sev_col}[{f.severity.value:<8}]{c('RESET')}{kev_tag}{policy_tag}{epss_tag} {c('BOLD')}{f.rule_id}{c('RESET')}{ref} "
             f"{f.title}"
         )
         out.append(f"             {c('DIM')}at {f.file_path}:{f.line}{c('RESET')}")

@@ -4,11 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "khopesh-sec"
-version = "1.2.2"
+version = "1.3.0"
 description = "Multi-engine security & network vulnerability scanner: IPv4/IPv6 port/service CVE scanner, CISA KEV/EPSS prioritization, SAST, Secrets, SCA, CycloneDX SBOM, GitHub Actions CI/CD, Config, PCAP forensics, Endpoint EDR, and TLS/HTTP Headers."
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.11"
+requires-python = ">=3.10"
+dependencies = [
+  "tomli>=2.0; python_version < '3.11'",
+]
 authors = [
   { name = "Andro Nagy", email = "andronagy48@gmail.com" }
 ]
@@ -20,6 +23,7 @@ classifiers = [
   "Intended Audience :: Information Technology",
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -52,15 +56,19 @@ testpaths = ["tests"]
 addopts = "-q"
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py310"
 line-length = 140
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S102", "S307"]
 ignore = ["E501"]
 
+[[tool.mypy.overrides]]
+module = ["tomli"]
+ignore_missing_imports = true
+
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.10"
 strict = true
 warn_unused_configs = true
 

@@ -15,10 +15,10 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from functools import lru_cache
 from typing import Any
 
+from khopesh._compat import UTC, datetime
 from khopesh.cve_intel import (
     load_cve_database,
     match_offline_service_cves,

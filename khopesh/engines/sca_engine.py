@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import json
 import re
-import tomllib
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+if sys.version_info >= (3, 11):  # Python 3.11+ ships tomllib in the standard library
+    import tomllib
+else:  # pragma: no cover - Python 3.10 only
+    import tomli as tomllib
 
 from khopesh.cve_intel import load_cve_database, severity_from_cvss
 from khopesh.models import EngineCategory, Finding, Severity
@@ -275,9 +280,17 @@ def parse_dependencies(file_path: Path, rel_path: str) -> list[DependencyRef]:
             return []
         packages = data.get("package", [])
         if isinstance(packages, list):
+            # TOML parsing loses line numbers; recover them so findings point at the
+            # right `[[package]]` block instead of `uv.lock:1` forty times.
+            pkg_lines: dict[str, int] = {}
+            for lineno, line in enumerate(raw.splitlines(), start=1):
+                m = re.match(r'\s*name\s*=\s*"([^"]+)"', line)
+                if m:
+                    pkg_lines.setdefault(m.group(1).lower(), lineno)
             for pkg in packages:
                 if isinstance(pkg, dict) and isinstance(pkg.get("name"), str) and isinstance(pkg.get("version"), str):
-                    deps.append(DependencyRef(pkg["name"], pkg["version"], "PyPI", rel_path, 1, operator="lock"))
+                    pkg_line = pkg_lines.get(pkg["name"].lower(), 1)
+                    deps.append(DependencyRef(pkg["name"], pkg["version"], "PyPI", rel_path, pkg_line, operator="lock"))
 
     # 4. Pipfile.lock (JSON)
     elif name == "pipfile.lock":
@@ -362,6 +375,11 @@ def parse_dependencies(file_path: Path, rel_path: str) -> list[DependencyRef]:
     return deps
 
 
+def _version_sort_key(version: str) -> tuple[int, ...]:
+    parts = re.findall(r"\d+", version)
+    return tuple(int(p) for p in parts[:4]) if parts else (0,)
+
+
 def _check_offline_advisories(dep: DependencyRef) -> list[Finding]:
     findings: list[Finding] = []
     norm_name = _normalize_pypi_name(dep.name) if dep.ecosystem == "PyPI" else dep.name.lower()
@@ -389,43 +407,87 @@ def _check_offline_advisories(dep: DependencyRef) -> list[Finding]:
             seen_cves.add(cve_id)
             matched_entries.append((fixed_ver, cve_id, cvss, severity_from_cvss(cvss), summary))
 
-    for fixed_ver, cve_id, cvss_opt, sev, summary in matched_entries:
-        if dep.operator == ">=":
-            findings.append(
-                Finding(
-                    rule_id="KHOPESH-SCA-003",
-                    title=f"Unpinned floor `{dep.name}>={dep.version}` permits vulnerable versions (< {fixed_ver}, {cve_id})",
-                    severity=Severity.MEDIUM,
-                    category=EngineCategory.SCA,
-                    file_path=dep.file_path,
-                    line=dep.line,
-                    description=f"Minimum version specifier `>={dep.version}` allows installing vulnerable `{dep.name} < {fixed_ver}` ({summary})",
-                    remediation=f"Raise minimum version floor to `{dep.name}>={fixed_ver}` and commit a lockfile.",
-                    cwe="CWE-1395",
-                    owasp="A06:2021-Vulnerable and Outdated Components",
-                    cve=cve_id,
-                    cvss=cvss_opt,
-                    snippet=f"{dep.name}>={dep.version}",
-                )
+    if not matched_entries:
+        return findings
+
+    if dep.operator == ">=":
+        # An open lower bound such as `requests>=2.0` is a hygiene/policy issue, not
+        # a vulnerability: the resolver is free to install a patched release. Report
+        # ONE policy finding per dependency (not one per advisory) and keep it out of
+        # the posture score, otherwise a normal pyproject.toml with a dozen open
+        # floors reads as a dozen vulnerabilities.
+        fixed_versions = [fixed for fixed, _cve, _cvss, _sev, _summary in matched_entries if fixed]
+        best_fixed = max(fixed_versions, key=_version_sort_key) if fixed_versions else ""
+        cves = sorted({cve for _fixed, cve, _cvss, _sev, _summary in matched_entries})
+        worst_cvss = max((cvss for _f, _c, cvss, _s, _sum in matched_entries if cvss is not None), default=None)
+        cve_label = ", ".join(cves[:3]) + (f" +{len(cves) - 3} more" if len(cves) > 3 else "")
+        remediation = (
+            f"Raise the floor to `{dep.name}>={best_fixed}` and commit a lockfile."
+            if best_fixed
+            else f"Pin `{dep.name}` to a patched release and commit a lockfile."
+        )
+        findings.append(
+            Finding(
+                rule_id="KHOPESH-SCA-003",
+                title=f"Unpinned floor `{dep.name}>={dep.version}` allows vulnerable releases ({cve_label})",
+                severity=Severity.LOW,
+                policy=True,
+                confidence="MEDIUM",
+                category=EngineCategory.SCA,
+                file_path=dep.file_path,
+                line=dep.line,
+                description=(
+                    f"`{dep.name}>={dep.version}` is an open lower bound, so a fresh install may resolve to a release "
+                    f"with known advisories ({cve_label}). Nothing is vulnerable as written - the installed version "
+                    f"decides that - so this is reported as a policy finding and excluded from the score."
+                ),
+                remediation=remediation,
+                cwe="CWE-1395",
+                owasp="A06:2021-Vulnerable and Outdated Components",
+                cve=cves[0] if len(cves) == 1 else "",
+                cves=cves,
+                cvss=worst_cvss,
+                snippet=f"{dep.name}>={dep.version}",
             )
-        else:
-            findings.append(
-                Finding(
-                    rule_id="KHOPESH-SCA-001",
-                    title=f"Vulnerable dependency: {dep.name} {dep.version} ({cve_id})",
-                    severity=sev,
-                    category=EngineCategory.SCA,
-                    file_path=dep.file_path,
-                    line=dep.line,
-                    description=summary,
-                    remediation=f"Upgrade `{dep.name}` to version `{fixed_ver}` or newer.",
-                    cwe="CWE-1395",
-                    owasp="A06:2021-Vulnerable and Outdated Components",
-                    cve=cve_id,
-                    cvss=cvss_opt,
-                    snippet=f"{dep.name} ({dep.version})",
-                )
-            )
+        )
+        return findings
+
+    # Pinned/locked version: report ONE finding per dependency, listing every advisory.
+    # A single pinned package can carry dozens of advisories in the database; emitting
+    # one finding per advisory buries the report (and the score) in duplicates of the
+    # same "upgrade pillow" fix. npm audit groups the same way.
+    worst_fixed, worst_cve, worst_cvss, worst_sev, worst_summary = max(
+        matched_entries, key=lambda e: (e[3].rank, e[2] or 0.0)
+    )
+    fixed_versions = [fixed for fixed, _cve, _cvss, _sev, _summary in matched_entries if fixed]
+    best_fixed = max(fixed_versions, key=_version_sort_key) if fixed_versions else ""
+    cves = sorted({cve for _fixed, cve, _cvss, _sev, _summary in matched_entries})
+    cve_label = ", ".join(cves[:4]) + (f" +{len(cves) - 4} more" if len(cves) > 4 else "")
+    remediation = (
+        f"Upgrade `{dep.name}` to version `{best_fixed}` or newer."
+        if best_fixed
+        else f"Upgrade `{dep.name}` to a vendor-patched release."
+    )
+    findings.append(
+        Finding(
+            rule_id="KHOPESH-SCA-001",
+            title=f"Vulnerable dependency: {dep.name} {dep.version} ({len(cves)} advisory(ies): {cve_label})",
+            severity=worst_sev,
+            category=EngineCategory.SCA,
+            file_path=dep.file_path,
+            line=dep.line,
+            description=(
+                f"{worst_summary} Full advisory list for `{dep.name} {dep.version}`: {', '.join(cves)}."
+            ),
+            remediation=remediation,
+            cwe="CWE-1395",
+            owasp="A06:2021-Vulnerable and Outdated Components",
+            cve=worst_cve,
+            cves=cves,
+            cvss=worst_cvss,
+            snippet=f"{dep.name} ({dep.version})",
+        )
+    )
     return findings
 
 
@@ -466,7 +528,8 @@ def _query_osv_batch(
     findings: list[Finding] = []
     for dep, res in zip(concrete_deps, results, strict=False):
         vulns = res.get("vulns", []) if isinstance(res, dict) else []
-        for v in vulns[:5]:
+        entries: list[tuple[str, str, Severity, float | None, str]] = []
+        for v in vulns:
             if not isinstance(v, dict):
                 continue
             vuln_id = str(v.get("id", "OSV-UNKNOWN"))
@@ -474,23 +537,36 @@ def _query_osv_batch(
             cve_id = next((str(a) for a in aliases if str(a).startswith("CVE-")), vuln_id)
             sev, cvss = _parse_osv_severity_and_cvss(v)
             summary = str(v.get("summary") or f"Known vulnerability ({cve_id}) in {dep.name} {dep.version}.")
-            findings.append(
-                Finding(
-                    rule_id="KHOPESH-SCA-002",
-                    title=f"Vulnerable dependency: {dep.name} {dep.version} ({cve_id})",
-                    severity=sev,
-                    category=EngineCategory.SCA,
-                    file_path=dep.file_path,
-                    line=dep.line,
-                    description=summary,
-                    remediation=f"Upgrade `{dep.name}` to a patched release (advisory: {vuln_id}).",
-                    cwe="CWE-1395",
-                    owasp="A06:2021-Vulnerable and Outdated Components",
-                    cve=cve_id,
-                    cvss=cvss,
-                    snippet=f"{dep.name} ({dep.version})",
-                )
+            entries.append((vuln_id, cve_id, sev, cvss, summary))
+        if not entries:
+            continue
+        # One finding per dependency, worst severity first (same shape as the offline DB).
+        worst_id, worst_cve, worst_sev, worst_cvss, worst_summary = max(
+            entries, key=lambda e: (e[2].rank, e[3] or 0.0)
+        )
+        ids = sorted({e[0] for e in entries})
+        cve_ids = sorted({e[1] for e in entries})
+        findings.append(
+            Finding(
+                rule_id="KHOPESH-SCA-002",
+                title=(
+                    f"Vulnerable dependency: {dep.name} {dep.version} "
+                    f"({len(ids)} advisory(ies): {', '.join(cve_ids[:4])}{' +' + str(len(cve_ids) - 4) + ' more' if len(cve_ids) > 4 else ''})"
+                ),
+                severity=worst_sev,
+                category=EngineCategory.SCA,
+                file_path=dep.file_path,
+                line=dep.line,
+                description=f"{worst_summary} OSV advisories: {', '.join(ids)}.",
+                remediation=f"Upgrade `{dep.name}` to a patched release (advisory: {worst_id}).",
+                cwe="CWE-1395",
+                owasp="A06:2021-Vulnerable and Outdated Components",
+                cve=worst_cve,
+                cves=cve_ids,
+                cvss=worst_cvss,
+                snippet=f"{dep.name} ({dep.version})",
             )
+        )
     return findings
 
 

@@ -37,9 +37,22 @@ def test_sca_parses_requirements_specifiers_and_floors(tmp_path: Path) -> None:
     by_rule_cve = {(f.rule_id, f.cve): f for f in findings}
     assert ("KHOPESH-SCA-001", "CVE-2020-14343") in by_rule_cve
     assert by_rule_cve[("KHOPESH-SCA-001", "CVE-2020-14343")].severity == Severity.CRITICAL
-    assert ("KHOPESH-SCA-003", "CVE-2024-35195") in by_rule_cve  # >=2.25.0 floor flagged as MEDIUM
-    assert ("KHOPESH-SCA-001", "CVE-2023-50447") in by_rule_cve  # pillow~=10.1.0
+    # One grouped finding per pinned dependency, listing every advisory it carries
+    pillow = [f for f in findings if f.rule_id == "KHOPESH-SCA-001" and "pillow" in f.title.lower()]
+    assert len(pillow) == 1
+    assert "CVE-2023-50447" in pillow[0].cves
+    assert "13.0.0" in pillow[0].remediation
     assert not any("flask" in f.title.lower() for f in findings)
+
+    # An open lower bound is a single policy finding per dependency (not one per advisory)
+    floors = [f for f in findings if f.rule_id == "KHOPESH-SCA-003"]
+    assert len(floors) == 1
+    floor = floors[0]
+    assert floor.policy is True
+    assert floor.severity == Severity.LOW
+    assert "requests>=2.25.0" in floor.title
+    assert "CVE-2024-35195" in floor.title  # advisory listed inside the one finding
+    assert "requests>=2.33.0" in floor.remediation  # highest fixed release across its advisories
 
 
 def test_sca_parses_pyproject_poetry_and_uv_lockfiles(tmp_path: Path) -> None:
@@ -67,7 +80,7 @@ def test_sca_parses_pyproject_poetry_and_uv_lockfiles(tmp_path: Path) -> None:
         + parse_dependencies(pip_lock, "Pipfile.lock")
     )
     findings = scan_dependencies_sca(deps, offline=True)
-    cves = {f.cve for f in findings}
+    cves = {cve for f in findings for cve in (f.cves or [f.cve])}
     assert "CVE-2024-42005" in cves  # Django 4.2.10 SQLi
     assert "CVE-2024-34069" in cves  # Werkzeug 3.0.1
     assert "CVE-2024-23334" in cves  # aiohttp 3.9.1
@@ -107,7 +120,7 @@ def test_sca_parses_npm_package_lock_yarn_and_pnpm_lockfiles(tmp_path: Path) -> 
         + parse_dependencies(pnpm_lock, "pnpm-lock.yaml")
     )
     findings = scan_dependencies_sca(deps, offline=True)
-    cves = {f.cve for f in findings}
+    cves = {cve for f in findings for cve in (f.cves or [f.cve])}
     assert "CVE-2021-23337" in cves  # lodash
     assert "CVE-2025-29927" in cves  # next 14.2.3
     assert "CVE-2021-44906" in cves  # minimist 1.2.5
@@ -116,7 +129,7 @@ def test_sca_parses_npm_package_lock_yarn_and_pnpm_lockfiles(tmp_path: Path) -> 
 
 def test_osv_online_parses_varying_severities_and_cvss(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     req = tmp_path / "requirements.txt"
-    req.write_text("custom-lib==1.0.0\n", encoding="utf-8")
+    req.write_text("custom-crit==1.0.0\ncustom-low==1.0.0\ncustom-vec==1.0.0\n", encoding="utf-8")
     deps = parse_dependencies(req, "requirements.txt")
 
     fake_osv_response = {
@@ -128,21 +141,29 @@ def test_osv_online_parses_varying_severities_and_cvss(tmp_path: Path, monkeypat
                         "aliases": ["CVE-2025-0001"],
                         "summary": "Critical RCE",
                         "severity": [{"type": "CVSS_V3", "score": "9.8"}],
-                    },
+                    }
+                ]
+            },
+            {
+                "vulns": [
                     {
                         "id": "GHSA-low-0002",
                         "aliases": ["CVE-2025-0002"],
                         "summary": "Minor info leak",
                         "database_specific": {"severity": "LOW"},
-                    },
+                    }
+                ]
+            },
+            {
+                "vulns": [
                     {
                         "id": "GHSA-vec-0003",
                         "aliases": ["CVE-2025-0003"],
                         "summary": "Vector-scored medium issue",
                         "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:L/I:N/A:N"}],
-                    },
+                    }
                 ]
-            }
+            },
         ]
     }
 

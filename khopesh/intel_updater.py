@@ -25,10 +25,10 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from khopesh._compat import UTC, datetime
 from khopesh.cve_intel import CPE_PRODUCT_MAP, DATA_FILE, PACKAGE_DATA_DIR, USER_DATA_DIR
 from khopesh.engines.sca_engine import _normalize_pypi_name, _parse_osv_severity_and_cvss
 

@@ -31,6 +31,8 @@ def to_sarif_json(report: ScanReport) -> str:
             }
 
         res_props: dict[str, Any] = {}
+        if f.policy:
+            res_props["policy"] = True
         if f.kev:
             res_props["kev"] = True
             if f.kev_date_added:
@@ -44,7 +46,7 @@ def to_sarif_json(report: ScanReport) -> str:
 
         result_obj: dict[str, Any] = {
             "ruleId": f.rule_id,
-            "level": f.severity.sarif_level,
+            "level": "note" if f.policy else f.severity.sarif_level,
             "message": {"text": f"{f.title}. {f.description} Fix: {f.remediation}"},
             "locations": [
                 {

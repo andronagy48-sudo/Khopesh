@@ -5,9 +5,9 @@ from __future__ import annotations
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
 from pathlib import Path
 
+from khopesh._compat import UTC, datetime
 from khopesh.engines.config_engine import scan_file_config
 from khopesh.engines.pcap_engine import scan_pcap_file
 from khopesh.engines.sast_engine import scan_file_sast
@@ -28,6 +28,20 @@ DEFAULT_IGNORED_DIRS = {
     "node_modules", ".venv", "venv", "env", "dist", "build", ".next", ".vercel",
 }
 
+#: Test, example, documentation and vendored directories are skipped by default:
+#: they are not shipped, and their intentionally-broken fixtures drown real
+#: findings (a typical pytest suite full of `verify=False` and `pickle.loads`
+#: round-trips once made a clean library score 0/100). Pass ``include_tests=True``
+#: (CLI: ``--include-tests``) to scan them anyway.
+NON_PRODUCTION_DIRS = {
+    "test", "tests", "testing", "__tests__", "spec", "specs",
+    "example", "examples", "sample", "samples", "demo", "demos",
+    "doc", "docs", "documentation",
+    "vendor", "vendored", "third_party", "third-party", "external",
+    "fixtures", "fixture", "testdata", "test_data", "test-data",
+    "benchmark", "benchmarks",
+}
+
 MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024       # 2 MB cap for source/config files
 MAX_PCAP_SIZE_BYTES = 25 * 1024 * 1024      # 25 MB cap for binary packet captures
 PCAP_EXTENSIONS = {".pcap", ".cap"}
@@ -37,20 +51,27 @@ def collect_target_files(
     root: Path,
     extra_ignores: set[str] | None = None,
     ignore_patterns: list[str] | None = None,
+    include_tests: bool = False,
+    skipped_dirs_out: list[str] | None = None,
 ) -> list[Path]:
     if root.is_file():
         return [root]
 
     ignored = DEFAULT_IGNORED_DIRS | (extra_ignores or set())
+    if not include_tests:
+        ignored = ignored | NON_PRODUCTION_DIRS
     patterns = ignore_patterns if ignore_patterns is not None else load_ignore_patterns(root)
     files: list[Path] = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [
-            d
-            for d in dirnames
-            if d not in ignored
-            and not is_path_ignored((Path(dirpath) / d).relative_to(root).as_posix() + "/", patterns)
-        ]
+        kept_dirs: list[str] = []
+        for d in dirnames:
+            rel_dir = (Path(dirpath) / d).relative_to(root).as_posix()
+            if d in ignored or is_path_ignored(rel_dir + "/", patterns):
+                if d in NON_PRODUCTION_DIRS and skipped_dirs_out is not None:
+                    skipped_dirs_out.append(rel_dir)
+                continue
+            kept_dirs.append(d)
+        dirnames[:] = kept_dirs
         for fn in filenames:
             fp = Path(dirpath) / fn
             try:
@@ -70,12 +91,13 @@ def collect_target_files(
 def collect_project_dependencies(
     target: Path,
     exclude_patterns: list[str] | None = None,
+    include_tests: bool = False,
 ) -> list[DependencyRef]:
     """Collect all parsed Python/npm dependencies from manifests and lockfiles under `target`."""
     resolved = target.resolve()
     base_dir = resolved if resolved.is_dir() else resolved.parent
     patterns = load_ignore_patterns(resolved, extra_patterns=exclude_patterns)
-    files = collect_target_files(resolved, ignore_patterns=patterns)
+    files = collect_target_files(resolved, ignore_patterns=patterns, include_tests=include_tests)
     deps: list[DependencyRef] = []
     for fp in files:
         rel = fp.relative_to(base_dir).as_posix() if fp != resolved or resolved.is_dir() else fp.name
@@ -91,6 +113,7 @@ def run_scan(
     exclude_patterns: list[str] | None = None,
     baseline_path: Path | None = None,
     sbom_deps_out: list[DependencyRef] | None = None,
+    include_tests: bool = False,
 ) -> ScanReport:
     start = time.perf_counter()
     target = target.resolve()
@@ -105,7 +128,13 @@ def run_scan(
     }
 
     ignore_patterns = load_ignore_patterns(target, extra_patterns=exclude_patterns)
-    files = collect_target_files(target, ignore_patterns=ignore_patterns)
+    skipped_dirs: list[str] = []
+    files = collect_target_files(
+        target,
+        ignore_patterns=ignore_patterns,
+        include_tests=include_tests,
+        skipped_dirs_out=skipped_dirs,
+    )
     all_findings: list[Finding] = []
     all_deps: list[DependencyRef] = []
 
@@ -141,6 +170,13 @@ def run_scan(
         sbom_deps_out.extend(all_deps)
 
     scan_warnings: list[str] = []
+    if skipped_dirs:
+        sample = ", ".join(sorted(skipped_dirs)[:6])
+        more = f" and {len(skipped_dirs) - 6} more" if len(skipped_dirs) > 6 else ""
+        scan_warnings.append(
+            f"Skipped {len(skipped_dirs)} test/example/docs directory(ies) by default ({sample}{more}). "
+            f"Pass --include-tests to scan them."
+        )
     if EngineCategory.SCA in engines and all_deps:
         all_findings.extend(scan_dependencies_sca(all_deps, offline=offline, warnings_out=scan_warnings))
 

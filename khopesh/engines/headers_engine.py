@@ -9,8 +9,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import UTC, datetime
 
+from khopesh._compat import UTC, datetime
 from khopesh.models import EngineCategory, Finding, ScanReport, Severity
 
 

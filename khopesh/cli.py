@@ -103,8 +103,10 @@ def _emit_report_and_gate(
         print(f"[+] Markdown report saved to: {args.md}")
 
     if args.fail_on != "none":
+        # Policy findings (e.g. unpinned requirements) never fail the build: they are
+        # hygiene, not vulnerabilities. Use --fail-on with the security findings only.
         threshold = Severity(args.fail_on.upper()).rank
-        if any(f.severity.rank >= threshold for f in report.findings):
+        if any(f.severity.rank >= threshold and not f.policy for f in report.findings):
             return 1
 
     return 0
@@ -141,6 +143,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         metavar="GLOB",
         help="Additional file/directory glob pattern to exclude (repeatable; also reads .khopeshignore)",
+    )
+    scan_p.add_argument(
+        "--include-tests",
+        action="store_true",
+        help="Also scan tests/, examples/, docs/ and vendored directories (skipped by default)",
     )
     scan_p.add_argument("--sbom", metavar="FILE", default=None, help="Write CycloneDX v1.5 JSON SBOM to FILE")
     scan_p.add_argument(
@@ -208,6 +215,11 @@ def build_parser() -> argparse.ArgumentParser:
     sbom_p.add_argument("target", nargs="?", default=".", help="Project directory or manifest file")
     sbom_p.add_argument("-o", "--output", metavar="FILE", default=None, help="Output file path (prints to stdout if omitted)")
     sbom_p.add_argument("--exclude", action="append", default=[], metavar="GLOB", help="Glob pattern to exclude")
+    sbom_p.add_argument(
+        "--include-tests",
+        action="store_true",
+        help="Also include dependencies declared in tests/, examples/, docs/ and vendored directories",
+    )
     sbom_p.add_argument("--offline", action="store_true", help="Skip live OSV/EPSS lookups when enriching SBOM vulnerabilities")
 
     # 3. Dedicated PCAP network traffic forensics subcommand
@@ -269,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
                 exclude_patterns=args.exclude,
                 baseline_path=baseline_path,
                 sbom_deps_out=sbom_deps,
+                include_tests=args.include_tests,
             )
         except ValueError as exc:
             print(f"Error: {exc}", file=sys.stderr)
@@ -337,12 +350,15 @@ def main(argv: list[str] | None = None) -> int:
         if not target_path.exists():
             print(f"Error: target path does not exist: {target_path}", file=sys.stderr)
             return 2
-        deps = collect_project_dependencies(target_path, exclude_patterns=args.exclude)
+        deps = collect_project_dependencies(
+            target_path, exclude_patterns=args.exclude, include_tests=args.include_tests
+        )
         sca_report = run_scan(
             target=target_path,
             enabled_engines={EngineCategory.SCA},
             offline=args.offline,
             exclude_patterns=args.exclude,
+            include_tests=args.include_tests,
         )
         sbom_json = to_cyclonedx_json(target_path.resolve().name, deps, sca_report.findings)
         if args.output:

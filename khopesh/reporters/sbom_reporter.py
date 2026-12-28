@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 import urllib.parse
 import uuid
-from datetime import UTC, datetime
 from typing import Any
 
 from khopesh import __version__
+from khopesh._compat import UTC, datetime
 from khopesh.engines.sca_engine import DependencyRef
 from khopesh.models import Finding
 

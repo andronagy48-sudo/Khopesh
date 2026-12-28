@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
-from enum import StrEnum
 from typing import Any
+
+from khopesh._compat import StrEnum
 
 
 class Severity(StrEnum):
@@ -45,6 +47,32 @@ class EngineCategory(StrEnum):
     CICD = "CICD"
 
 
+#: Score weight per severity. A single CRITICAL in a small project should cost a
+#: lot; INFO findings are informational and never move the score.
+SEVERITY_WEIGHTS: dict[Severity, int] = {
+    Severity.CRITICAL: 20,
+    Severity.HIGH: 8,
+    Severity.MEDIUM: 3,
+    Severity.LOW: 1,
+    Severity.INFO: 0,
+}
+
+#: Project size (files scanned) at which the raw penalty is applied in full.
+#: Larger projects divide the penalty by sqrt(files / baseline) so a 2,000-file
+#: repository is not graded F just for having more surface area than a script.
+SCORE_SIZE_BASELINE = 25
+
+#: A project with a CRITICAL finding never scores above this, and one with a HIGH
+#: finding never scores above the second value, however large the project is.
+CRITICAL_SCORE_CAP = 55
+HIGH_SCORE_CAP = 80
+
+#: Policy / hygiene findings (for example "this requirement is not pinned") are
+#: reported separately and cost at most this many points in total.
+POLICY_PENALTY_PER_FINDING = 0.5
+POLICY_PENALTY_CAP = 8.0
+
+
 @dataclass(slots=True)
 class Finding:
     rule_id: str
@@ -58,10 +86,12 @@ class Finding:
     cwe: str = ""
     owasp: str = ""
     cve: str = ""
+    cves: list[str] = field(default_factory=list)
     cvss: float | None = None
     snippet: str = ""
     column: int = 1
     confidence: str = "HIGH"
+    policy: bool = False
     kev: bool = False
     kev_date_added: str = ""
     kev_ransomware: str = ""
@@ -115,17 +145,37 @@ class ScanReport:
         return counts
 
     @property
+    def policy_count(self) -> int:
+        return sum(1 for f in self.findings if f.policy)
+
+    @property
+    def scored_findings(self) -> list[Finding]:
+        """Security findings that count towards the posture score (policy excluded)."""
+        return [f for f in self.findings if not f.policy]
+
+    @property
     def security_score(self) -> int:
-        """Compute a 0-100 posture score (100 = cleanest, 0 = highest risk)."""
-        weights = {
-            Severity.CRITICAL: 22,
-            Severity.HIGH: 12,
-            Severity.MEDIUM: 5,
-            Severity.LOW: 2,
-            Severity.INFO: 0,
-        }
-        penalty = sum(weights[f.severity] for f in self.findings)
-        return max(0, 100 - penalty)
+        """0-100 posture score (100 = cleanest, 0 = highest risk).
+
+        The score is a weighted penalty, damped by project size, with hard caps
+        for CRITICAL/HIGH findings and a small capped deduction for policy
+        (hygiene) findings so a long list of unpinned requirements cannot bury a
+        clean codebase. See docs/scoring.md for the worked examples.
+        """
+        scored = self.scored_findings
+        penalty = float(sum(SEVERITY_WEIGHTS[f.severity] for f in scored))
+        if penalty > 0:
+            size = max(self.files_scanned, SCORE_SIZE_BASELINE)
+            penalty *= math.sqrt(SCORE_SIZE_BASELINE / size)
+        score = 100.0 - penalty
+
+        if any(f.severity == Severity.CRITICAL for f in scored):
+            score = min(score, float(CRITICAL_SCORE_CAP))
+        elif any(f.severity == Severity.HIGH for f in scored):
+            score = min(score, float(HIGH_SCORE_CAP))
+
+        score -= min(POLICY_PENALTY_CAP, POLICY_PENALTY_PER_FINDING * self.policy_count)
+        return int(round(max(0.0, min(100.0, score))))
 
     @property
     def grade(self) -> str:
@@ -152,6 +202,8 @@ class ScanReport:
             "grade": self.grade,
             "summary": {
                 "total": len(self.findings),
+                "security_findings": len(self.scored_findings),
+                "policy_findings": self.policy_count,
                 "kev_count": self.kev_count,
                 "suppressed_count": self.suppressed_count,
                 "baseline_filtered_count": self.baseline_filtered_count,

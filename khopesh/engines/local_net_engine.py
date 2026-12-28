@@ -9,9 +9,9 @@ import re
 import subprocess
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
+from khopesh._compat import UTC, datetime
 from khopesh.models import EngineCategory, Finding, ScanReport, Severity
 
 HIGH_RISK_PORTS: dict[int, tuple[str, Severity, str, str]] = {

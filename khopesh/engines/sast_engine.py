@@ -124,6 +124,7 @@ class _PythonASTVisitor(ast.NodeVisitor):
         remediation: str,
         cwe: str,
         owasp: str,
+        confidence: str = "HIGH",
     ) -> None:
         lineno = getattr(node, "lineno", 1)
         col = getattr(node, "col_offset", 0) + 1
@@ -140,6 +141,7 @@ class _PythonASTVisitor(ast.NodeVisitor):
                 remediation=remediation,
                 cwe=cwe,
                 owasp=owasp,
+                confidence=confidence,
                 snippet=_get_line_snippet(self.lines, lineno),
             )
         )
@@ -234,16 +236,44 @@ class _PythonASTVisitor(ast.NodeVisitor):
         # 1. Dynamic code execution: eval / exec
         if name in ("eval", "exec"):
             if node.args and not _is_compile_time_constant(node.args[0], self.scope):
-                self._add(
-                    "KHOPESH-SAST-001",
-                    f"Dangerous dynamic code execution via {name}()",
-                    Severity.CRITICAL,
-                    node,
-                    f"Calling `{name}()` on non-constant input enables arbitrary Python code execution.",
-                    "Replace `eval()` with `ast.literal_eval()` for safe data parsing or explicit dispatch tables.",
-                    "CWE-95",
-                    "A03:2021-Injection",
+                first_arg = node.args[0]
+                runs_compiled_file = isinstance(first_arg, ast.Call) and _dotted_name(first_arg.func) in (
+                    "compile",
+                    "builtins.compile",
                 )
+                if runs_compiled_file:
+                    # `exec(compile(open(path).read(), path, "exec"))` is the standard way to
+                    # run a Python config/startup file (Flask's `Config.from_pyfile`,
+                    # Gunicorn configs, IPython profiles). That is code execution by design,
+                    # so it is reported at MEDIUM/LOW confidence instead of CRITICAL: it only
+                    # becomes an RCE if the path is attacker controlled.
+                    self._add(
+                        "KHOPESH-SAST-001",
+                        f"{name}() runs a compiled Python file (config-loading pattern)",
+                        Severity.MEDIUM,
+                        node,
+                        (
+                            f"`{name}(compile(...))` executes Python source read from a file. This is the documented "
+                            "way to load a config/startup script, so it is only exploitable when the file path or its "
+                            "contents come from an untrusted source."
+                        ),
+                        "Keep config files outside attacker-writable paths, and prefer a data-only format "
+                        "(TOML/YAML/JSON) when the values do not need to be Python code.",
+                        "CWE-95",
+                        "A03:2021-Injection",
+                        confidence="LOW",
+                    )
+                else:
+                    self._add(
+                        "KHOPESH-SAST-001",
+                        f"Dangerous dynamic code execution via {name}()",
+                        Severity.CRITICAL,
+                        node,
+                        f"Calling `{name}()` on non-constant input enables arbitrary Python code execution.",
+                        "Replace `eval()` with `ast.literal_eval()` for safe data parsing or explicit dispatch tables.",
+                        "CWE-95",
+                        "A03:2021-Injection",
+                    )
 
         # 2. OS command injection: os.system / os.popen / subprocess(..., shell=True) — ONLY when command is non-constant!
         elif name in ("os.system", "os.popen"):
