@@ -73,7 +73,7 @@ Measured with `python benchmark/run_real_world_benchmark.py --repo psf/requests 
 | pallets/jinja | 17 | 54 | 3 | 5 |
 | OWASP/NodeGoat | 74 | 247 | 11 | 0 |
 
-All 373 dependency advisories matched an affected version range in the bundled NVD/OSV data; none was invented and none was missed. The five false positives are SAST rules firing on Flask's and Jinja's own intentional use of `exec`, `pickle` and `sha1` - a framework's `exec` looks exactly like an injection to a rule that reads one line at a time. Per-finding verdicts and reasoning are in `real_world/results.md`.
+All 373 dependency advisories matched an affected version range in the bundled NVD/OSV data; none was invented and none was missed. The eight false positives are SAST rules firing on Flask's and Jinja's own intentional use of `exec`, `pickle` and `sha1` - a framework's `exec` looks exactly like an injection to a rule that reads one line at a time. Per-finding verdicts and reasoning are in `real_world/results.md`.
 
 ## Latest SAST Results
 
