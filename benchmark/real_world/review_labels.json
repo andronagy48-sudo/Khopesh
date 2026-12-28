@@ -1,0 +1,202 @@
+{
+  "methodology": "Dependency (SCA) findings are verified by benchmark/real_world/verify_sca.py, which re-parses each manifest and recomputes the advisory set from the bundled NVD/OSV database with its own version-range comparison; the counts below are that script's output for the commit named here. Every other finding (SAST, CI/CD, config) was opened in the source and judged by hand: 'tp' means the code really does what the rule says and it matters, 'fp' means the rule fired on a construct that is safe or intentional in that context.",
+  "repos": {
+    "psf/requests": {
+      "commit": "411597aec6a58dd07c89e27edfd3c092fc5a9cb8",
+      "sca": {
+        "tp": 18,
+        "fp": 0,
+        "fn": 0,
+        "note": "Four unpinned-floor policy findings (pytest, idna, urllib3, certifi) covering 18 advisories; every floor really does allow a release with a known advisory. Policy findings are reported separately from the posture score."
+      },
+      "findings": []
+    },
+    "pallets/flask": {
+      "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+      "sca": {
+        "tp": 54,
+        "fp": 0,
+        "fn": 0,
+        "note": "All from uv.lock, which pins the project's own development environment (certifi, urllib3, cryptography, filelock, werkzeug). The versions and ranges are correct; a library's users resolve their own versions from pyproject floors, so these findings describe the repo's CI environment rather than what ships."
+      },
+      "findings": [
+        {
+          "rule": "KHOPESH-SAST-001",
+          "file": "src/flask/cli.py",
+          "line": 1022,
+          "verdict": "fp",
+          "note": "eval(compile(...)) runs the developer's own PYTHONSTARTUP file, exactly like the Python REPL. No request or template data reaches it."
+        },
+        {
+          "rule": "KHOPESH-SAST-001",
+          "file": "src/flask/config.py",
+          "line": 209,
+          "verdict": "fp",
+          "note": "exec of a config .py file that the developer explicitly points Flask at (Config.from_pyfile). Documented behaviour, operator-controlled path."
+        },
+        {
+          "rule": "KHOPESH-SAST-007",
+          "file": "src/flask/sessions.py",
+          "line": 281,
+          "verdict": "fp",
+          "note": "Default HMAC digest for signed session cookies. HMAC-SHA1 is not collision-sensitive, and Flask documents overriding it on FIPS builds."
+        }
+      ]
+    },
+    "pallets/jinja": {
+      "commit": "b09c8735acaa4c2672efd24a254c417c161c0ded",
+      "sca": {
+        "tp": 54,
+        "fp": 0,
+        "fn": 0,
+        "note": "All from uv.lock (the development environment): anyio, certifi, filelock, idna, pygments, pytest, requests, starlette, urllib3. Ranges verified; not shipped to library users."
+      },
+      "findings": [
+        {
+          "rule": "KHOPESH-SAST-004",
+          "file": "src/jinja2/bccache.py",
+          "line": 71,
+          "verdict": "fp",
+          "note": "pickle.load reads Jinja's own bytecode cache file from the app's cache directory. The trust boundary is that directory, which Jinja documents."
+        },
+        {
+          "rule": "KHOPESH-SAST-004",
+          "file": "src/jinja2/bccache.py",
+          "line": 77,
+          "verdict": "fp",
+          "note": "marshal.load from the same cache file, containing only the compiled code object."
+        },
+        {
+          "rule": "KHOPESH-SAST-001",
+          "file": "src/jinja2/debug.py",
+          "line": 126,
+          "verdict": "fp",
+          "note": "exec of a code object that is already in memory, used to rewrite a traceback frame. No source text is compiled from input."
+        },
+        {
+          "rule": "KHOPESH-SAST-001",
+          "file": "src/jinja2/environment.py",
+          "line": 1225,
+          "verdict": "fp",
+          "note": "exec of compiled template code (Template.from_code). Compiling templates to Python is how Jinja works."
+        },
+        {
+          "rule": "KHOPESH-SAST-007",
+          "file": "src/jinja2/loaders.py",
+          "line": 653,
+          "verdict": "fp",
+          "note": "sha1 used to build a cache-key filename, not for signatures, passwords or integrity checks."
+        },
+        {
+          "rule": "KHOPESH-GHA-004",
+          "file": ".github/workflows/pre-commit.yaml",
+          "line": 1,
+          "verdict": "tp",
+          "note": "No permissions block, so the workflow inherits the repository default token scope."
+        },
+        {
+          "rule": "KHOPESH-GHA-004",
+          "file": ".github/workflows/publish.yaml",
+          "line": 1,
+          "verdict": "tp",
+          "note": "No permissions block on the workflow that publishes the package."
+        },
+        {
+          "rule": "KHOPESH-GHA-004",
+          "file": ".github/workflows/tests.yaml",
+          "line": 1,
+          "verdict": "tp",
+          "note": "No permissions block; a test workflow only needs contents: read."
+        }
+      ]
+    },
+    "OWASP/NodeGoat": {
+      "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
+      "sca": {
+        "tp": 247,
+        "fp": 0,
+        "fn": 0,
+        "note": "A 2016-era Node app: 1479 pinned packages in package-lock.json, 63 vulnerable package versions (lodash, qs, tar, handlebars, minimist and friends) carrying 236 distinct advisories. Every advisory's range covers the pinned version."
+      },
+      "findings": [
+        {
+          "rule": "KHOPESH-SAST-102",
+          "file": "app/routes/contributions.js",
+          "line": 32,
+          "verdict": "tp",
+          "note": "eval(req.body.preTax): the repo's own comment marks it as the intentional server-side JS injection exercise."
+        },
+        {
+          "rule": "KHOPESH-SAST-102",
+          "file": "app/routes/contributions.js",
+          "line": 33,
+          "verdict": "tp",
+          "note": "eval(req.body.afterTax), same intentional flaw."
+        },
+        {
+          "rule": "KHOPESH-SAST-102",
+          "file": "app/routes/contributions.js",
+          "line": 34,
+          "verdict": "tp",
+          "note": "eval(req.body.roth), same intentional flaw."
+        },
+        {
+          "rule": "KHOPESH-GHA-004",
+          "file": ".github/workflows/e2e-test.yml",
+          "line": 1,
+          "verdict": "tp",
+          "note": "No permissions block."
+        },
+        {
+          "rule": "KHOPESH-GHA-004",
+          "file": ".github/workflows/lint.yml",
+          "line": 1,
+          "verdict": "tp",
+          "note": "No permissions block."
+        },
+        {
+          "rule": "KHOPESH-GHA-003",
+          "file": ".github/workflows/e2e-test.yml",
+          "line": 16,
+          "verdict": "tp",
+          "note": "actions/checkout@v2 is a movable tag, not a commit SHA."
+        },
+        {
+          "rule": "KHOPESH-GHA-003",
+          "file": ".github/workflows/e2e-test.yml",
+          "line": 21,
+          "verdict": "tp",
+          "note": "actions/setup-node@v1 is a movable tag."
+        },
+        {
+          "rule": "KHOPESH-GHA-003",
+          "file": ".github/workflows/e2e-test.yml",
+          "line": 26,
+          "verdict": "tp",
+          "note": "actions/cache@v2 is a movable tag."
+        },
+        {
+          "rule": "KHOPESH-GHA-003",
+          "file": ".github/workflows/e2e-test.yml",
+          "line": 58,
+          "verdict": "tp",
+          "note": "actions/upload-artifact@v2 is a movable tag."
+        },
+        {
+          "rule": "KHOPESH-GHA-003",
+          "file": ".github/workflows/lint.yml",
+          "line": 16,
+          "verdict": "tp",
+          "note": "actions/checkout@v2 is a movable tag."
+        },
+        {
+          "rule": "KHOPESH-GHA-003",
+          "file": ".github/workflows/lint.yml",
+          "line": 21,
+          "verdict": "tp",
+          "note": "actions/setup-node@v1 is a movable tag."
+        }
+      ]
+    }
+  }
+}

@@ -1,9 +1,11 @@
 # Khopesh Accuracy Benchmark
 
-This directory contains a reproducible benchmark suite for measuring Khopesh's real-world accuracy across two domains:
+This directory contains a reproducible benchmark suite for measuring Khopesh's accuracy in three settings:
 
 1. **SAST & Secrets (`benchmark/sast_corpus/` + `benchmark/run_sast_benchmark.py`)**: A 61-file labeled corpus (48 Python, 13 JavaScript/TypeScript) measuring precision, recall, and F1 per CWE and overall, with optional side-by-side comparison against [Bandit](https://bandit.readthedocs.io/) on the Python subset.
 2. **Network Fingerprinting & CVE Recall (`benchmark/docker-compose.yml` + `benchmark/ground_truth.json` + `benchmark/run_network_benchmark.py`)**: Six version-pinned official Docker images bound exclusively to `127.0.0.1`, measuring service detection rate, exact version accuracy, and must-detect CVE recall, with optional side-by-side comparison against `nmap -sV`. The harness writes `benchmark/results/network_results.md` and `.json` when you run it; those files are **not committed** (they depend on the Docker images, host timing and `nmap` version you have), so run it yourself or read the artifact from the Benchmark workflow run.
+
+3. **Real-world repositories (`benchmark/real_world/`)**: four public repositories - `psf/requests`, `pallets/flask`, `pallets/jinja` and `OWASP/NodeGoat` - scanned at a pinned commit, with every dependency advisory verified against the bundled database and every other finding reviewed by hand. See [`real_world/README.md`](real_world/README.md) and the generated [`real_world/results.md`](real_world/results.md).
 
 The goal is honest measurement, not tuning the scanner to pass a test suite. Deliberately hard cases (interprocedural taint, container/dict taint, aliased imports, sanitizer functions, and unimplemented CWE classes such as `CWE-330`) are included so misses and false positives are visible.
 
@@ -55,10 +57,23 @@ The SAST numbers below were re-measured at 1.3.0 (2026-12-28) and are unchanged 
 
 ## Known Biases and Caveats
 
-- **Small synthetic corpus**: 61 single-file fixtures cannot represent full multi-file production repositories. Real-world precision and recall depend heavily on framework idioms and codebase conventions.
+- **Small synthetic corpus**: 61 single-file fixtures cannot represent full multi-file production repositories. The `real_world/` benchmark exists to show what happens on real code; it found that the SAST rules are weakest on framework internals, where `exec` and `pickle` are the design rather than the bug.
 - **In-house corpus design**: Although hard cases and missing rule categories (`CWE-330`) were deliberately added, a corpus written alongside the project will inevitably align more closely with the scanner's supported CWEs than an external benchmark such as OWASP Benchmark.
 - **Bandit import-level warnings**: Bandit emits separate low-severity warnings for imports (`B404` for `import subprocess`, `B403` for `import pickle`) as well as `B603`/`B607` on safe `subprocess.run([...])` calls and constant shell commands. Under strict count-based scoring, those extra warnings count as false positives; teams using Bandit in practice typically filter by severity/confidence (`-ll -ii`) or skip `B404`/`B603`.
 - **Single-pass local network setup**: Docker containers bound to `127.0.0.1` have sub-millisecond RTT and no firewall/IDS interference, representing a best-case network transport environment.
+
+## Real-World Results (summary)
+
+Measured with `python benchmark/run_real_world_benchmark.py --repo psf/requests --repo pallets/flask --repo pallets/jinja --repo OWASP/NodeGoat`, offline, at the commits in `real_world/results.json`:
+
+| Repository | Findings | Dependency advisories (verified) | Code/CI true positive | Code/CI false positive |
+| --- | ---: | ---: | ---: | ---: |
+| psf/requests | 4 | 18 | 0 | 0 |
+| pallets/flask | 10 | 54 | 0 | 3 |
+| pallets/jinja | 17 | 54 | 3 | 5 |
+| OWASP/NodeGoat | 74 | 247 | 11 | 0 |
+
+All 373 dependency advisories matched an affected version range in the bundled NVD/OSV data; none was invented and none was missed. The five false positives are SAST rules firing on Flask's and Jinja's own intentional use of `exec`, `pickle` and `sha1` - a framework's `exec` looks exactly like an injection to a rule that reads one line at a time. Per-finding verdicts and reasoning are in `real_world/results.md`.
 
 ## Latest SAST Results
 
