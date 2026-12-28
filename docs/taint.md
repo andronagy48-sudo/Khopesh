@@ -38,6 +38,7 @@ a file path as a parameter is not reported for opening it, while
 | `request.query_params`, `.path_params` (Starlette/FastAPI) | STRONG |
 | `input()`, `raw_input()`, `sys.stdin` | STRONG |
 | `requests.*`, `httpx.*`, `aiohttp.*`, `urllib.request.*`, `http.client.*`, `socket.recv()` | STRONG |
+| A route parameter named in the path (`@app.route('/ping/<host>')`, `path('user/<int:uid>', views.user)`, `@app.get('/items/{id}')`) | STRONG |
 | `sys.argv` | MEDIUM |
 | A parameter with no caller in the scan | MEDIUM |
 | A global name that is neither assigned in its module nor imported | MEDIUM |
@@ -46,6 +47,43 @@ a file path as a parameter is not reported for opening it, while
 
 An import is expanded before matching, so `from flask import request` and
 `from os import system as run_shell` resolve to the same names as the dotted form.
+
+## Framework routes
+
+A view function is never called from inside the project, so on its own its parameters
+would only be `MEDIUM` ("an uncalled function"). The engine finds the handlers a web
+framework calls and marks the parameters the framework fills from the request as
+`STRONG`, which is what makes a path from the URL to a sink visible:
+
+```python
+@app.route("/hosts/<host>/ping")
+def ping(host):                      # `host` comes from the URL
+    return os.system("ping -c 1 " + host)
+```
+
+| Framework | What is recognised | Parameters treated as request data |
+| --- | --- | --- |
+| Flask | `@app.route`, `@bp.route`, `@app.get/post/put/patch/delete`, any decorator whose first argument is a path starting with `/` | the parameters named in the path (`<host>`, `<int:uid>`) |
+| Django | `path("user/<int:uid>", views.user)` and `re_path(r"^item/(?P<name>\w+)$", views.item)` in any module; the view is resolved through the import that names it | the parameters named in the pattern |
+| FastAPI / Starlette | `@app.get("/items/{item_id}")`, `@router.post(...)`, any path with `{...}`, an `async def` handler, or a parameter annotated `Query`/`Body`/`Path`/`Header`/`Form`/`File`/`Cookie` | every parameter except the request object itself (`request: Request`) and `Depends(...)` |
+
+Once the parameter is a source, the rest is the normal engine: it follows the value
+through helpers, attributes and returns to the sink.
+
+Route modelling has limits:
+
+- **Django class-based views are not followed.** `path("x/<int:pk>", UserView.as_view())`
+  is skipped: the path is not linked to the class's `get`/`post` methods.
+- **`include(...)` and blueprint prefixes are not resolved.** A path in a urlconf that is
+  included from another urlconf is still read where it is written, but the parent prefix
+  is ignored, which does not change which parameter names are tainted.
+- **Only parameters named in the path.** A Flask handler's other parameters stay `MEDIUM`,
+  because Flask would not pass them anyway.
+- **`Depends(...)` parameters are not tainted.** A dependency can read the request, but
+  following it would mean evaluating the dependency function for every endpoint; it is
+  treated as clean, so a value that arrives only through a dependency is missed.
+- **`**kwargs` handlers are not covered.** A Flask view declared `def view(**kwargs)`
+  receives the path parameters in `kwargs`, which the engine does not bind.
 
 ## Sinks
 
@@ -185,9 +223,6 @@ silent even though a human might not.
   the surrounding names say it protects a secret (`password`, `token`, `sign`,
   `auth`, ...) and not when they say cache key, ETag or filename. A password hash in a
   function called `f()` with an argument called `x` is missed.
-- **No framework route modelling.** A Flask view's parameters come from the URL, but
-  the engine does not know that: they are `MEDIUM` like any other uncalled function's
-  parameters. Values read from `request.*` inside the view are `STRONG`.
 
 ## Measured effect
 
@@ -208,14 +243,19 @@ them a dangerous call with no path to it:
 
 All eight are gone, and the true positives on `examples/vulnerable-app` and
 `OWASP/NodeGoat` are unchanged. On the in-house corpus
-(`benchmark/run_sast_benchmark.py`) precision went from 91.2% to 97.4% and recall from
-81.6% to 92.7%, because the inter-procedural cases the old rules guessed at are now
-followed properly. Six corpus files were added in 1.4.0 for the field-sensitive and
-compiled-code cases: a command stored on the instance and run by another method
+(`benchmark/run_sast_benchmark.py`) precision went from 91.2% to 97.5% and recall from
+81.6% to 92.9%, because the inter-procedural cases the old rules guessed at are now
+followed properly. Eight corpus files were added for the field-sensitive,
+compiled-code and route cases: a command stored on the instance and run by another method
 (`CWE-78`), the same shape with a literal default (`none`), a dict of queries where
 only one key is interpolated (`CWE-89`), the same with a parameterised read (`none`),
-`exec(compile(request.args[...]))` (`CWE-95`) and `exec(compile(f.read(), ...))`
-(`none`). Python-only precision stays at 100% and recall rises to 91.2%.
+`exec(compile(request.args[...]))` (`CWE-95`), `exec(compile(f.read(), ...))` (`none`),
+a Flask route whose path parameter reaches `os.system` (`CWE-78`) and the same route with
+a literal command (`none`). Python-only precision stays at 100% and recall rises to 91.4%.
+
+Route modelling changed none of those numbers: the four repositories are libraries, so
+they register no handlers of their own. It is covered by `tests/test_routes.py` instead,
+with a handler per framework that reaches a sink and one that does not.
 
 Run it yourself:
 

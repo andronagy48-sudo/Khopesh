@@ -80,8 +80,8 @@ then severity.
 
 The tool is measured two ways, and both publish the misses.
 
-- **Labelled corpus** (`benchmark/sast_corpus/`, 67 files with known expected CWEs): 97.4%
-  precision and 92.7% recall on its own rules (100% precision on Python alone), side by side
+- **Labelled corpus** (`benchmark/sast_corpus/`, 69 files with known expected CWEs): 97.5%
+  precision and 92.9% recall on its own rules (100% precision on Python alone), side by side
   with Bandit on the same Python subset. Details in [benchmark/README.md](benchmark/README.md).
 - **Four public repositories** (`benchmark/real_world/`, reviewed by hand at a pinned commit):
   373 dependency advisories, all confirmed against the bundled NVD/OSV data, 0 invented and 0
@@ -117,7 +117,9 @@ Since 1.4.0 the Python SAST engine is a real taint tracker: it follows request d
 function arguments, return values, class attributes (`self.command` set in `__init__`
 and run by another method) and literal dict keys across files, and only reports a
 dangerous call when the path reaches it — every such finding carries the source line,
-the fields and functions in between and the sink line ([docs/taint.md](docs/taint.md)).
+the fields and functions in between and the sink line. It also reads the routes a
+framework registers, so a parameter taken from the URL counts as user data
+([docs/taint.md](docs/taint.md)).
 
 Do **not** pick it when you need whole-program analysis in several languages at once
 (only Python has data-flow here), field-sensitive object tracking, framework route
@@ -172,7 +174,7 @@ Exit codes: `0` clean, `1` a `--fail-on` gate tripped, `2` bad usage or target.
 
 | Engine | Checks |
 | --- | --- |
-| SAST | Data-flow taint analysis for Python (sources → functions → sinks, with the path on every finding): SQL injection, command injection, `eval`/`exec`, `pickle`/YAML deserialisation, path traversal, template injection; plus TLS verification off, `debug=True`, `mktemp`, weak hashes and JS/TS patterns |
+| SAST | Data-flow taint analysis for Python (sources → functions → sinks, with the path on every finding): SQL injection, command injection, `eval`/`exec`, `pickle`/YAML deserialisation, path traversal, template injection, framework route parameters (Flask, Django, FastAPI); plus TLS verification off, `debug=True`, `mktemp`, weak hashes and JS/TS patterns |
 | Secrets | AWS/GitHub/Stripe/Slack tokens, private key blocks, frontend-exposed server secrets, high-entropy assignments |
 | SCA | `requirements.txt`, `pyproject.toml`, `poetry.lock`, `uv.lock`, `Pipfile.lock`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` against the bundled CVE database and OSV.dev |
 | Config | Dockerfile / Compose hardening, web server config, permissive CORS, CSP `unsafe-eval` |

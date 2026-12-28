@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -667,6 +668,10 @@ class ProjectIndex:
         self.functions_by_name: dict[str, list[FunctionInfo]] = {}
         self.methods_by_name: dict[str, list[FunctionInfo]] = {}
         self.callers: dict[str, set[str]] = {}
+        #: Function key -> the parameters a framework fills from the request.
+        self.route_params: dict[str, set[str]] = {}
+        #: Function key -> the framework that registered it ("flask", "fastapi", "django").
+        self.route_kind: dict[str, str] = {}
         self.findings: dict[str, list[Finding]] = {rel: [] for rel in modules}
         self.modules_by_dotted: dict[str, ModuleInfo] = {
             rel[:-3].replace("/", "."): module for rel, module in modules.items() if rel.endswith(".py")
@@ -716,6 +721,8 @@ class ProjectIndex:
                     return info
         # `service.run_query` where `service` is another scanned module.
         owner = self.modules_by_dotted.get(resolved.rsplit(".", 1)[0])
+        if owner is None:
+            owner = self._owner_by_suffix(resolved.rsplit(".", 1)[0])
         if owner is not None:
             info = owner.functions.get(name)
             if info is not None:
@@ -724,6 +731,11 @@ class ProjectIndex:
         if candidate is not None:
             return candidate
         return _unique(self.functions_by_name.get(name))
+
+    def _owner_by_suffix(self, dotted: str) -> ModuleInfo | None:
+        """`views` when the scanned module is `app.views` (a relative import)."""
+        matches = [module for key, module in self.modules_by_dotted.items() if key.endswith("." + dotted)]
+        return matches[0] if len(matches) == 1 else None
 
     def has_callers(self, info: FunctionInfo) -> bool:
         return bool(self.callers.get(info.key))
@@ -756,11 +768,74 @@ class ProjectIndex:
 
     # -- analysis ---------------------------------------------------------
 
+    def collect_routes(self) -> None:
+        """Find the handler functions a web framework calls with request data.
+
+        Two shapes are recognised: a decorator whose first argument is a path
+        (`@app.route("/user/<int:uid>")`, `@router.get("/items/{id}")`), and a Django
+        urlconf entry (`path("user/<int:uid>", views.user)`). Parameters named in the
+        path are request data; a FastAPI endpoint's other annotated parameters are too.
+        """
+        for module in self.modules.values():
+            for info in list(module.functions.values()) + [m for ms in module.methods.values() for m in ms]:
+                self._route_from_decorators(module, info)
+            self._routes_from_urlconf(module)
+
+    def _route_from_decorators(self, module: ModuleInfo, info: FunctionInfo) -> None:
+        for decorator in info.node.decorator_list:
+            if not isinstance(decorator, ast.Call):
+                continue
+            name = resolve_dotted(module, dotted_name(decorator.func))
+            if name.rsplit(".", 1)[-1] not in ROUTE_DECORATORS:
+                continue
+            path = _path_literal(decorator)
+            if path is None or not path.startswith("/"):
+                continue
+            named = _path_params(path)
+            kind = "fastapi" if _is_fastapi_endpoint(info, path) else "flask"
+            self.route_kind[info.key] = kind
+            selected = self.route_params.setdefault(info.key, set())
+            selected.update(param for param in info.params if param in named)
+            if kind == "fastapi":
+                for param in info.params:
+                    if _is_request_object(info, param):
+                        continue
+                    if _is_dependency(info, param):
+                        continue
+                    selected.add(param)
+
+    def _routes_from_urlconf(self, module: ModuleInfo) -> None:
+        for node in ast.walk(module.tree):
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            name = resolve_dotted(module, dotted_name(node.func))
+            if name.rsplit(".", 1)[-1] not in URL_PATTERN_FUNCTIONS:
+                continue
+            pattern = node.args[0]
+            if not (isinstance(pattern, ast.Constant) and isinstance(pattern.value, str)):
+                continue
+            if len(node.args) < 2:
+                continue
+            view_node = node.args[1]
+            view_name = dotted_name(view_node)
+            if not view_name or view_name.endswith(".as_view"):
+                continue
+            target = self.lookup(module, resolve_dotted(module, view_name))
+            if target is None:
+                continue
+            named = _path_params(pattern.value)
+            if not named:
+                continue
+            self.route_kind.setdefault(target.key, "django")
+            selected = self.route_params.setdefault(target.key, set())
+            selected.update(param for param in target.params if param in named)
+
     def analyse(self) -> None:
         if self.analysed:
             return
         self.analysed = True
         self.collect_callers()
+        self.collect_routes()
         analyzer = TaintAnalyzer(self)
         analyzer.run()
 
@@ -835,6 +910,9 @@ STREAM_ANNOTATION_TOKENS = frozenset(
 )
 CODE_OBJECT_ANNOTATION_TOKENS = frozenset({"codetype", "codeobject"})
 
+#: Parameters that carry the request object itself, not request data.
+REQUEST_OBJECT_TOKENS = frozenset({"request", "response", "httpsrequest", "httprequest", "websocket", "backgroundtasks"})
+
 
 class TaintAnalyzer:
     """Walks the call graph, propagating taint and reporting the sinks it reaches."""
@@ -887,6 +965,18 @@ class TaintAnalyzer:
 
     def _default_param_taint(self, info: FunctionInfo, param: str) -> Taint:
         annotation = _annotation_tokens(info.param_annotations.get(param, ""))
+        if param in self.index.route_params.get(info.key, set()):
+            return Taint(
+                STRONG,
+                (
+                    Step(
+                        "source",
+                        info.module.rel,
+                        info.node.lineno,
+                        f"{self.index.route_kind.get(info.key, 'route')} route parameter `{param}` of `{info.qualname}()`",
+                    ),
+                ),
+            )
         step = Step(
             "source",
             info.module.rel,
@@ -1524,6 +1614,77 @@ def _looks_like_class(annotation: str) -> bool:
     """A capitalised annotation name is treated as a class for method lookup."""
     tokens = [t for t in _annotation_tokens(annotation) if t]
     return bool(tokens) and tokens[-1][:1].isupper()
+
+
+#: Decorator names that register a request handler.
+ROUTE_DECORATORS = frozenset(
+    {
+        "route",
+        "get",
+        "post",
+        "put",
+        "patch",
+        "delete",
+        "head",
+        "options",
+        "api_route",
+        "websocket",
+        "websocket_route",
+    }
+)
+
+#: Django's urlconf helpers that bind a path to a view.
+URL_PATTERN_FUNCTIONS = frozenset({"path", "re_path", "url"})
+
+#: `<int:uid>` (Flask, Django 2+) and `{item_id}` (FastAPI, Starlette).
+_PATH_PARAM_RE = re.compile(r"<(?:[A-Za-z_]+:)?([A-Za-z_][A-Za-z0-9_]*)>|\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_REGEX_GROUP_RE = re.compile(r"\(\?P<([A-Za-z_][A-Za-z0-9_]*)>")
+
+
+def _path_literal(decorator: ast.Call) -> str | None:
+    if decorator.args:
+        first = decorator.args[0]
+        if isinstance(first, ast.Constant) and isinstance(first.value, str):
+            return first.value
+    for kw in decorator.keywords:
+        if kw.arg in ("rule", "path"):
+            if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                return kw.value.value
+    return None
+
+
+def _path_params(pattern: str) -> set[str]:
+    names = {m.group(1) or m.group(2) for m in _PATH_PARAM_RE.finditer(pattern)}
+    names.update(m.group(1) for m in _REGEX_GROUP_RE.finditer(pattern))
+    return {name for name in names if name}
+
+
+#: Annotations that only FastAPI/Starlette endpoints use for request data.
+FASTAPI_MARKER_TOKENS = frozenset({"query", "body", "header", "form", "file", "depends", "cookie"})
+
+
+def _is_fastapi_endpoint(info: FunctionInfo, path: str) -> bool:
+    """`{id}` paths, `async def` handlers and FastAPI's parameter markers.
+
+    Starlette and FastAPI fill every annotated endpoint parameter from the request;
+    Flask only fills the ones named in the path. With no marker to go on, a path
+    without braces and a plain `def` is treated as Flask, which is the conservative
+    choice: it taints only the parameters the framework really passes.
+    """
+    if "{" in path or isinstance(info.node, ast.AsyncFunctionDef):
+        return True
+    for annotation in info.param_annotations.values():
+        if _annotation_tokens(annotation) & FASTAPI_MARKER_TOKENS:
+            return True
+    return False
+
+
+def _is_request_object(info: FunctionInfo, param: str) -> bool:
+    return _annotation_tokens(info.param_annotations.get(param, "")) & REQUEST_OBJECT_TOKENS != set()
+
+
+def _is_dependency(info: FunctionInfo, param: str) -> bool:
+    return "depends" in _annotation_tokens(info.param_annotations.get(param, ""))
 
 
 def _const_key(node: ast.AST) -> str | None:

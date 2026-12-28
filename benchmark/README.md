@@ -2,7 +2,7 @@
 
 This directory contains a reproducible benchmark suite for measuring Khopesh's accuracy in three settings:
 
-1. **SAST & Secrets (`benchmark/sast_corpus/` + `benchmark/run_sast_benchmark.py`)**: A 67-file labeled corpus (54 Python, 13 JavaScript/TypeScript) measuring precision, recall, and F1 per CWE and overall, with optional side-by-side comparison against [Bandit](https://bandit.readthedocs.io/) on the Python subset.
+1. **SAST & Secrets (`benchmark/sast_corpus/` + `benchmark/run_sast_benchmark.py`)**: A 69-file labeled corpus (56 Python, 13 JavaScript/TypeScript) measuring precision, recall, and F1 per CWE and overall, with optional side-by-side comparison against [Bandit](https://bandit.readthedocs.io/) on the Python subset.
 2. **Network Fingerprinting & CVE Recall (`benchmark/docker-compose.yml` + `benchmark/ground_truth.json` + `benchmark/run_network_benchmark.py`)**: Six version-pinned official Docker images bound exclusively to `127.0.0.1`, measuring service detection rate, exact version accuracy, and must-detect CVE recall, with optional side-by-side comparison against `nmap -sV`. The harness writes `benchmark/results/network_results.md` and `.json` when you run it; those files are **not committed** (they depend on the Docker images, host timing and `nmap` version you have), so run it yourself or read the artifact from the Benchmark workflow run.
 
 3. **Real-world repositories (`benchmark/real_world/`)**: four public repositories - `psf/requests`, `pallets/flask`, `pallets/jinja` and `OWASP/NodeGoat` - scanned at a pinned commit, with every dependency advisory verified against the bundled database and every other finding reviewed by hand. See [`real_world/README.md`](real_world/README.md) and the generated [`real_world/results.md`](real_world/results.md).
@@ -57,7 +57,7 @@ The SAST numbers below were re-measured at 1.3.0 (2026-12-28) and are unchanged 
 
 ## Known Biases and Caveats
 
-- **Small synthetic corpus**: 67 single-file fixtures cannot represent full multi-file production repositories. The `real_world/` benchmark exists to show what happens on real code; it is what exposed the framework-internals false positives (where `exec` and `pickle` are the design rather than the bug) that the 1.4.0 data-flow engine was built to remove.
+- **Small synthetic corpus**: 69 single-file fixtures cannot represent full multi-file production repositories. The `real_world/` benchmark exists to show what happens on real code; it is what exposed the framework-internals false positives (where `exec` and `pickle` are the design rather than the bug) that the 1.4.0 data-flow engine was built to remove.
 - **In-house corpus design**: Although hard cases and missing rule categories (`CWE-330`) were deliberately added, a corpus written alongside the project will inevitably align more closely with the scanner's supported CWEs than an external benchmark such as OWASP Benchmark.
 - **Bandit import-level warnings**: Bandit emits separate low-severity warnings for imports (`B404` for `import subprocess`, `B403` for `import pickle`) as well as `B603`/`B607` on safe `subprocess.run([...])` calls and constant shell commands. Under strict count-based scoring, those extra warnings count as false positives; teams using Bandit in practice typically filter by severity/confidence (`-ll -ii`) or skip `B404`/`B603`.
 - **Single-pass local network setup**: Docker containers bound to `127.0.0.1` have sub-millisecond RTT and no firewall/IDS interference, representing a best-case network transport environment.
@@ -77,10 +77,48 @@ All 373 dependency advisories matched an affected version range in the bundled N
 
 ## Latest SAST Results
 
-Measured with `python benchmark/run_sast_benchmark.py` against `benchmark/sast_corpus/` (67 files: 54 Python, 13 JS/TS), side by side with Bandit on the Python subset. Regenerate with that command; the committed tables are `benchmark/results/sast_results.md`.
+Measured with `python benchmark/run_sast_benchmark.py` against `benchmark/sast_corpus/` (69 files: 56 Python, 13 JS/TS), side by side with Bandit on the Python subset. Regenerate with that command; the committed tables are `benchmark/results/sast_results.md`.
 
-- **Generated:** 2026-12-28T18:03:08Z
-- **Corpus:** 67 files (54 Python, 13 JavaScript/TypeScript)
+- **Generated:** 2026-12-28T18:17:42Z
+- **Corpus:** 69 files (56 Python, 13 JavaScript/TypeScript)
+
+## Overall Accuracy
+
+| Tool | Scope | Files | TP | FP | FN | Precision | Recall | F1 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Khopesh | All (Python + JS/TS) | 69 | 39 | 1 | 3 | 97.5% | 92.9% | 95.1% |
+| Khopesh | Python only | 56 | 32 | 0 | 3 | 100.0% | 91.4% | 95.5% |
+| Bandit (1.9.4) | Python only | 56 | 30 | 22 | 5 | 57.7% | 85.7% | 69.0% |
+
+## Khopesh Per-CWE Breakdown (All Files)
+
+| CWE | TP | FP | FN | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CWE-295 | 3 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| CWE-327 | 2 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| CWE-330 | 0 | 0 | 2 | 0.0% | 0.0% | 0.0% |
+| CWE-377 | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| CWE-489 | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| CWE-502 | 3 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| CWE-78 | 9 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| CWE-79 | 3 | 1 | 0 | 75.0% | 100.0% | 85.7% |
+| CWE-798 | 3 | 0 | 1 | 100.0% | 75.0% | 85.7% |
+| CWE-89 | 8 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| CWE-95 | 6 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+
+## Khopesh Misses (False Negatives)
+
+| File | Expected CWE | Missed |
+| --- | --- | ---: |
+| `py_random_reset_code_insecure.py` | CWE-330 | 1 |
+| `py_random_token_insecure.py` | CWE-330 | 1 |
+| `py_secret_hard_split_concat.py` | CWE-798 | 1 |
+
+## Khopesh False Positives
+
+| File | Reported CWE | Rule | Line | Snippet |
+| --- | --- | --- | ---: | --- |
+| `js_xss_hard_dompurify_safe.js` | CWE-79 | KHOPESH-SAST-101 | 3 | `el.innerHTML = DOMPurify.sanitize(userHtml);` |
 
 ## Overall Accuracy
 

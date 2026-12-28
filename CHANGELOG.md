@@ -6,6 +6,27 @@ All notable changes to Khopesh are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-28
+
+### Added
+
+- **Framework route modelling.** The taint engine reads the routes a web framework
+  registers and treats the parameters the framework fills from the request as `STRONG`
+  sources, so `@app.route("/hosts/<host>/ping")` with `os.system("ping " + host)` is a
+  finding with the URL as its source line. Flask (`route`, `get`/`post`/..., any decorator
+  whose first argument is a path), Django (`path`/`re_path` in a urlconf, resolved through
+  the import that names the view) and FastAPI/Starlette (`{item_id}` paths, `async def`
+  handlers, `Query`/`Body`/`Path`/`Header`/`Form`/`File`/`Cookie` parameters).
+- `tests/test_routes.py`: a handler per framework that reaches a sink, one that does not,
+  and one whose parameter flows through a helper.
+
+### Changed
+
+- The route parameter reaches the rest of the engine unchanged, so it follows helpers,
+  attributes and return values like any other source. `docs/taint.md` lists what is not
+  covered (Django class-based views, `include()` prefixes, `Depends(...)`, `**kwargs`).
+
+
 ## [1.4.0] - 2026-12-28
 
 ### Added

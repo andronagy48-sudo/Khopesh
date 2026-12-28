@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-28T18:03:08Z",
+  "generated_at": "2026-12-28T18:17:42Z",
   "corpus": {
-    "total_files": 67,
-    "python_files": 54,
+    "total_files": 69,
+    "python_files": 56,
     "js_ts_files": 13
   },
   "khopesh_all": {
     "tool": "Khopesh (All)",
-    "files_evaluated": 67,
+    "files_evaluated": 69,
     "overall": {
-      "tp": 38,
+      "tp": 39,
       "fp": 1,
       "fn": 3,
-      "precision": 0.9744,
-      "recall": 0.9268,
-      "f1": 0.95
+      "precision": 0.975,
+      "recall": 0.9286,
+      "f1": 0.9512
     },
     "per_cwe": {
       "CWE-295": {
@@ -66,7 +66,7 @@
         "f1": 1.0
       },
       "CWE-78": {
-        "tp": 8,
+        "tp": 9,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -135,14 +135,14 @@
   },
   "khopesh_python": {
     "tool": "Khopesh (Python)",
-    "files_evaluated": 54,
+    "files_evaluated": 56,
     "overall": {
-      "tp": 31,
+      "tp": 32,
       "fp": 0,
       "fn": 3,
       "precision": 1.0,
-      "recall": 0.9118,
-      "f1": 0.9538
+      "recall": 0.9143,
+      "f1": 0.9552
     },
     "per_cwe": {
       "CWE-295": {
@@ -194,7 +194,7 @@
         "f1": 1.0
       },
       "CWE-78": {
-        "tp": 7,
+        "tp": 8,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -247,14 +247,14 @@
   },
   "bandit_python": {
     "tool": "Bandit (Python)",
-    "files_evaluated": 54,
+    "files_evaluated": 56,
     "overall": {
-      "tp": 29,
-      "fp": 20,
+      "tp": 30,
+      "fp": 22,
       "fn": 5,
-      "precision": 0.5918,
-      "recall": 0.8529,
-      "f1": 0.6988
+      "precision": 0.5769,
+      "recall": 0.8571,
+      "f1": 0.6897
     },
     "per_cwe": {
       "CWE-295": {
@@ -314,12 +314,12 @@
         "f1": 0.0
       },
       "CWE-78": {
-        "tp": 7,
-        "fp": 13,
+        "tp": 8,
+        "fp": 15,
         "fn": 0,
-        "precision": 0.35,
+        "precision": 0.3478,
         "recall": 1.0,
-        "f1": 0.5185
+        "f1": 0.5161
       },
       "CWE-798": {
         "tp": 2,
@@ -380,6 +380,20 @@
         "rule_id": "B605",
         "line": 13,
         "snippet": "Starting a process with a shell, possible injection detected, security issue."
+      },
+      {
+        "file": "py_cmdi_flask_route_safe.py",
+        "cwe": "CWE-78",
+        "rule_id": "B605",
+        "line": 12,
+        "snippet": "Starting a process with a shell: Seems safe, but may be changed in the future, consider rewriting without shell"
+      },
+      {
+        "file": "py_cmdi_flask_route_safe.py",
+        "cwe": "CWE-78",
+        "rule_id": "B607",
+        "line": 12,
+        "snippet": "Starting a process with a partial executable path"
       },
       {
         "file": "py_cmdi_hard_interprocedural.py",

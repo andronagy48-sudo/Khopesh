@@ -1,15 +1,15 @@
 # Khopesh SAST & Secrets Benchmark Results
 
-- **Generated:** 2026-12-28T18:03:08Z
-- **Corpus:** 67 files (54 Python, 13 JavaScript/TypeScript)
+- **Generated:** 2026-12-28T18:17:42Z
+- **Corpus:** 69 files (56 Python, 13 JavaScript/TypeScript)
 
 ## Overall Accuracy
 
 | Tool | Scope | Files | TP | FP | FN | Precision | Recall | F1 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Khopesh | All (Python + JS/TS) | 67 | 38 | 1 | 3 | 97.4% | 92.7% | 95.0% |
-| Khopesh | Python only | 54 | 31 | 0 | 3 | 100.0% | 91.2% | 95.4% |
-| Bandit (1.9.4) | Python only | 54 | 29 | 20 | 5 | 59.2% | 85.3% | 69.9% |
+| Khopesh | All (Python + JS/TS) | 69 | 39 | 1 | 3 | 97.5% | 92.9% | 95.1% |
+| Khopesh | Python only | 56 | 32 | 0 | 3 | 100.0% | 91.4% | 95.5% |
+| Bandit (1.9.4) | Python only | 56 | 30 | 22 | 5 | 57.7% | 85.7% | 69.0% |
 
 ## Khopesh Per-CWE Breakdown (All Files)
 
@@ -21,7 +21,7 @@
 | CWE-377 | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
 | CWE-489 | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
 | CWE-502 | 3 | 0 | 0 | 100.0% | 100.0% | 100.0% |
-| CWE-78 | 8 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| CWE-78 | 9 | 0 | 0 | 100.0% | 100.0% | 100.0% |
 | CWE-79 | 3 | 1 | 0 | 75.0% | 100.0% | 85.7% |
 | CWE-798 | 3 | 0 | 1 | 100.0% | 75.0% | 85.7% |
 | CWE-89 | 8 | 0 | 0 | 100.0% | 100.0% | 100.0% |
