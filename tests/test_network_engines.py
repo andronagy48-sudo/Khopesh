@@ -22,18 +22,25 @@ from khopesh.engines.local_net_engine import (
     parse_tasklist_csv,
 )
 from khopesh.engines.netscan_engine import (
+    DEFAULT_MAX_WORKERS,
+    DEFAULT_NETSCAN_TIMEOUT,
     SERVICE_CVE_SIGNATURES,
     OpenPortObservation,
+    discover_host_profile,
     evaluate_open_port,
     infer_os_from_signals,
     is_network_target,
     lookup_mac_vendor,
+    parse_arp_table,
     parse_network_targets,
     parse_ports,
     parse_service_banner,
     probe_tcp_port,
+    read_arp_table,
+    scan_network_targets,
 )
 from khopesh.engines.pcap_engine import scan_pcap_file
+from khopesh.models import Severity
 
 
 def _build_ipv4_tcp_pcap(
@@ -283,7 +290,7 @@ def test_cli_netscan_pcap_and_audit_host_end_to_end(tmp_path: Path, monkeypatch:
     }
     monkeypatch.setattr(
         "khopesh.engines.netscan_engine.discover_host_profile",
-        lambda host, timeout=1.2: {
+        lambda host, timeout=1.2, arp_table=None: {
             "ip": host, "is_local_machine": False, "icmp_alive": True, "arp_alive": True,
             "rtt_ms": "2ms", "ttl": 64, "mac": "EC:08:6B:AA:BB:CC",
             "vendor": "TP-Link Technologies", "hostname": "lab.local",
@@ -362,7 +369,7 @@ def test_netscan_adapts_timeout_on_high_rtt_and_retries_dropped_syn(monkeypatch:
 
     monkeypatch.setattr(
         "khopesh.engines.netscan_engine.discover_host_profile",
-        lambda host, timeout=1.5: {
+        lambda host, timeout=1.5, arp_table=None: {
             "ip": host,
             "ip_version": 4,
             "is_local_machine": False,
@@ -448,3 +455,84 @@ def test_hosting_intel_edge_cdn_isp_smtp_and_tls_stack() -> None:
     assert "Vercel Edge Network | AMAZON-02 (AS16509)" in rendered
     assert "Detected Services, Versions & Stack:" in rendered
     assert "Cert: Let's Encrypt" in rendered
+
+
+def test_arp_table_parsing_covers_linux_windows_and_bsd() -> None:
+    linux = (
+        "IP address       HW type     Flags       HW address            Mask     Device\n"
+        "192.168.1.1      0x1         0x2         ec:08:6b:aa:bb:cc     *        wlan0\n"
+        "192.168.1.9      0x1         0x0         00:00:00:00:00:00     *        wlan0\n"
+    )
+    assert parse_arp_table(linux) == {"192.168.1.1": "EC:08:6B:AA:BB:CC"}
+
+    windows = (
+        "\nInterface: 192.168.1.20 --- 0x9\n"
+        "  Internet Address      Physical Address      Type\n"
+        "  192.168.1.1           ec-08-6b-aa-bb-cc     dynamic\n"
+        "  192.168.1.255         ff-ff-ff-ff-ff-ff     static\n"
+    )
+    assert parse_arp_table(windows) == {"192.168.1.1": "EC:08:6B:AA:BB:CC"}
+
+    bsd = (
+        "? (192.168.1.1) at a4:83:e7:1:2:3 on en0 ifscope [ethernet]\n"
+        "? (192.168.1.7) at (incomplete)\n"
+    )
+    assert parse_arp_table(bsd) == {"192.168.1.1": "A4:83:E7:01:02:03"}
+
+
+def test_discover_host_profile_reads_mac_from_the_arp_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A LAN host that is in the ARP cache gets its MAC/vendor without an `arp` subprocess."""
+    commands: list[list[str]] = []
+
+    def _fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        commands.append(cmd)
+        raise OSError("no ping binary in the test sandbox")
+
+    monkeypatch.setattr("khopesh.engines.netscan_engine.subprocess.run", _fake_run)
+    monkeypatch.setattr("khopesh.engines.netscan_engine.socket.gethostbyaddr", lambda ip: (_ for _ in ()).throw(OSError("no PTR")))
+
+    profile = discover_host_profile("192.168.1.1", 0.2, {"192.168.1.1": "EC:08:6B:AA:BB:CC"})
+    assert profile["mac"] == "EC:08:6B:AA:BB:CC"
+    assert profile["vendor"] == "TP-Link Technologies"
+    assert profile["arp_alive"] is True
+    assert not any(cmd and cmd[0] in {"arp", "ip", "netsh"} for cmd in commands)
+
+
+def test_read_arp_table_falls_back_to_arp_command(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("khopesh.engines.netscan_engine.Path", Path, raising=False)
+    monkeypatch.setattr("builtins.open", lambda *a, **k: (_ for _ in ()).throw(OSError("no /proc/net/arp")))
+    monkeypatch.setattr(
+        "khopesh.engines.netscan_engine.subprocess.run",
+        lambda cmd, *a, **k: subprocess.CompletedProcess(
+            args=cmd, returncode=0,
+            stdout="  10.0.0.7              b8-27-eb-11-22-33     dynamic\n", stderr="",
+        ),
+    )
+    assert read_arp_table() == {"10.0.0.7": "B8:27:EB:11:22:33"}
+
+
+def test_netscan_defaults_and_medium_finding_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert DEFAULT_NETSCAN_TIMEOUT <= 1.0
+    assert DEFAULT_MAX_WORKERS >= 256
+
+    monkeypatch.setattr(
+        "khopesh.engines.netscan_engine.discover_host_profile",
+        lambda host, timeout=1.2, arp_table=None: {
+            "ip": host, "ip_version": 4, "is_local_machine": False, "icmp_alive": True,
+            "arp_alive": True, "rtt_ms": "1ms", "ttl": 64, "mac": "EC:08:6B:AA:BB:CC",
+            "vendor": "TP-Link Technologies", "hostname": "router.lan",
+        },
+    )
+    monkeypatch.setattr(
+        "khopesh.engines.netscan_engine.probe_tcp_port",
+        lambda h, p, timeout=DEFAULT_NETSCAN_TIMEOUT: (
+            ("open", OpenPortObservation(h, p, tls_error="self-signed certificate"))
+            if p == 443 else ("closed", None)
+        ),
+    )
+
+    report = scan_network_targets("192.168.1.0/29", ports=[443], offline=True)
+    assert any(f.severity == Severity.MEDIUM for f in report.findings)
+    assert report.security_score <= 89
+    assert report.grade == "B"
+    assert report.score_size_units == 6

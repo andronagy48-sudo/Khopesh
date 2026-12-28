@@ -9,13 +9,14 @@ from khopesh.models import EngineCategory, Finding, ScanReport, Severity
 from khopesh.orchestrator import run_scan
 
 
-def _report(findings: list[Finding], files: int = 50) -> ScanReport:
+def _report(findings: list[Finding], files: int = 50, size_units: int | None = None) -> ScanReport:
     return ScanReport(
         target_path=".",
         scanned_at="2026-01-01T00:00:00Z",
         duration_seconds=0.1,
         files_scanned=files,
         findings=findings,
+        score_size_units=size_units,
     )
 
 
@@ -127,3 +128,26 @@ def test_lockfile_findings_point_at_the_package_block(tmp_path: Path) -> None:
     assert pyyaml.line == 8
     findings = scan_dependencies_sca(deps, offline=True)
     assert all(f.line != 1 for f in findings)
+
+
+def test_medium_finding_keeps_a_report_out_of_grade_a() -> None:
+    """One MEDIUM must show in the score even in a huge project (it used to vanish)."""
+    report = _report([_finding(Severity.MEDIUM)], files=5000)
+    assert report.security_score <= 89
+    assert report.grade == "B"
+    # A LOW finding is still allowed to average away in a large project.
+    assert _report([_finding(Severity.LOW)], files=5000).grade == "A"
+
+
+def test_network_scan_damps_by_host_count_not_by_probe_count() -> None:
+    """/24 at 55 ports = 13,970 probes: damping by probe count erased the penalty."""
+    lows = [_finding(Severity.LOW, line=i) for i in range(1, 21)]
+    by_probes = _report(lows, files=13970)
+    assert by_probes.security_score == 99  # 20 findings cost 1 point: the old, wrong answer
+
+    by_hosts = _report(lows, files=13970, size_units=254)
+    assert by_hosts.score_size_units == 254
+    assert by_hosts.security_score == 94  # same 20 findings over 254 hosts
+
+    # Damping can be switched off entirely with 0.
+    assert _report(lows, files=13970, size_units=0).security_score == 80

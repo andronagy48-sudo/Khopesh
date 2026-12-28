@@ -140,7 +140,7 @@ honest limits — [benchmark/README.md](benchmark/README.md) publishes what it m
 | `--exclude GLOB` | — | Extra path glob to skip (repeatable; `.khopeshignore` also works) |
 | `--offline` | off | No live OSV/NVD/EPSS lookups |
 | `--sbom FILE` | — | Also write a CycloneDX SBOM |
-| `--ports`, `--timeout`, `--max-hosts` | see `--help` | Port list, per-port timeout, CIDR host cap for IP targets |
+| `--ports`, `--timeout`, `--workers`, `--max-hosts` | see `--help` | Port list, per-port timeout, probe threads, CIDR host cap for IP targets |
 | `--html FILE` / `--sarif FILE` / `--json FILE` / `--md FILE` | — | Write that report format |
 | `--baseline FILE` | — | Only report findings that are new since a previous JSON report |
 | `--fail-on LEVEL` | `none` | Exit 1 if a *security* finding at or above `critical/high/medium/low` exists |
@@ -149,8 +149,9 @@ honest limits — [benchmark/README.md](benchmark/README.md) publishes what it m
 ### `khopesh netscan`, `pcap`, `audit-host`, `headers`
 
 All four accept the same report flags (`--html`, `--sarif`, `--json`, `--md`,
-`--baseline`, `--fail-on`, `--no-color`). `netscan` adds `--ports`, `--timeout`,
-`--max-hosts`, `--offline`; `headers` adds `--timeout`.
+`--baseline`, `--fail-on`, `--no-color`). `netscan` adds `--ports`, `--timeout`
+(default 0.8 s), `--workers` (default 512, capped at 20 per host), `--max-hosts`,
+`--offline`; `headers` adds `--timeout`.
 
 Exit codes: `0` clean, `1` a `--fail-on` gate tripped, `2` bad usage or target.
 

@@ -13,6 +13,8 @@ from khopesh.cve_intel import USER_DATA_DIR, clear_caches, get_database_metadata
 from khopesh.engines.headers_engine import audit_url_headers
 from khopesh.engines.local_net_engine import audit_local_host
 from khopesh.engines.netscan_engine import (
+    DEFAULT_MAX_WORKERS,
+    DEFAULT_NETSCAN_TIMEOUT,
     MAX_HOSTS_PER_SCAN,
     is_network_target,
     parse_ports,
@@ -176,7 +178,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Comma-separated ports or ranges (e.g. '21,22,80,443,445,3306,3389,8000-8080')",
     )
-    net_p.add_argument("--timeout", type=float, default=1.5, help="Per-port TCP connect timeout in seconds (default: 1.5)")
+    net_p.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_NETSCAN_TIMEOUT,
+        help=f"Per-port TCP connect timeout in seconds (default: {DEFAULT_NETSCAN_TIMEOUT})",
+    )
+    net_p.add_argument(
+        "--workers",
+        type=int,
+        default=DEFAULT_MAX_WORKERS,
+        help=f"Concurrent probe threads (default: {DEFAULT_MAX_WORKERS}; per host is capped at 20)",
+    )
     net_p.add_argument(
         "--max-hosts",
         type=int,
@@ -301,6 +314,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.target,
                 ports=port_list,
                 timeout=args.timeout,
+                max_workers=max(1, args.workers),
                 offline=args.offline,
                 max_hosts=args.max_hosts,
             )

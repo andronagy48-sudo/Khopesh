@@ -8,6 +8,14 @@ All notable changes to Khopesh are documented here. The format follows
 
 ### Added
 
+- **`netscan --workers`** (default 512, per-host capped at 20) and a shorter default
+  per-port timeout (0.8 s) instead of 1.5 s. On a /24 at 55 ports (13,716 probes) that
+  is 22 s instead of the 5+ minutes the same sweep used to take; `--timeout` and
+  `--workers` still control both.
+- **LAN hosts get their MAC and vendor.** The ARP/neighbour cache is read once per scan
+  (`/proc/net/arp` on Linux, `arp -a` on Windows, `arp -an` on BSD/macOS) instead of
+  asking the OS per host, so devices that are on the network stop printing
+  "MAC / Vendor: Not in ARP (off-LAN or offline)". OUI lookups are cached too.
 - **The GitHub Action has a test.** `.github/workflows/action-selftest.yml` runs the composite
   action against `examples/vulnerable-app`, a clean directory and a baselined re-scan, and
   asserts the exit status, SARIF, JSON report, CycloneDX SBOM, `findings-count` output and the
@@ -21,6 +29,16 @@ All notable changes to Khopesh are documented here. The format follows
 
 ### Fixed
 
+- **A network scan scored 100/100 next to its own MEDIUM finding.** The posture score
+  damped the penalty by `files_scanned`, which for `netscan` is the probe count: a /24
+  at 55 ports is 13,970 probes, so a 3-point MEDIUM became 0.13 points and rounded back
+  to 100. Network scans now damp by host count, and any MEDIUM-or-worse finding caps the
+  score at 89 (grade B), so a reported finding always shows in the grade. Code scans are
+  unchanged: `psf/requests` is still 98/100 A (4 policy findings, which never count) and
+  `pallets/flask` still 54/100 D.
+- **The SYN-retry pass was the slowest phase of a LAN scan.** It ran at 10 workers with a
+  1.4x timeout while the first pass ran at 64; it now runs at 256 workers with a 1.25x
+  timeout, and the first pass runs at 512.
 - **A second vulnerable version of a package disappeared.** Findings were deduplicated on
   (manifest, package, CVE), so a lockfile holding lodash 4.17.11 and 4.13.1 reported only one
   of them. Deduplication now includes the version, and `package-lock.json` and

@@ -38,6 +38,29 @@ IMPLICIT_TLS_PORTS = {443, 465, 636, 993, 995, 2376, 5986, 8443, 9443}
 MAX_HOSTS_PER_SCAN = 65536
 MAX_PORTS_PER_HOST = 10000
 
+#: Per-port TCP connect timeout for a network scan. A LAN answers a SYN in
+#: single-digit milliseconds and a filtered port never answers at all, so the
+#: only thing a long timeout buys is waiting longer on a firewall. 0.8 s is
+#: generous for a LAN and still enough for a WAN host at a normal RTT; the
+#: retry pass re-tries a dropped SYN with a longer timeout (see
+#: ``RETRY_TIMEOUT_FACTOR``).
+DEFAULT_NETSCAN_TIMEOUT = 0.8
+
+#: Concurrent probe threads. A scan is almost entirely socket-wait, so the wall
+#: time is (probes / workers) x timeout; this is what decides whether a /24 takes
+#: 5 minutes or 30 seconds. Per-host concurrency stays capped at
+#: ``MAX_CONCURRENT_PROBES_PER_HOST`` so a single host (and the NAT table in front
+#: of it) never sees a flood.
+DEFAULT_MAX_WORKERS = 512
+MAX_CONCURRENT_PROBES_PER_HOST = 20
+
+#: The retry pass exists to catch a SYN that a router or ISP dropped, so it runs
+#: the same probes again with a longer timeout. It used to run at 10 workers,
+#: which made it the slowest phase of a real LAN scan.
+RETRY_MAX_WORKERS = 256
+RETRY_TIMEOUT_FACTOR = 1.25
+RETRY_TIMEOUT_CAP = 4.0
+
 WELL_KNOWN_SERVICES: dict[int, str] = {
     21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 53: "dns", 80: "http",
     110: "pop3", 111: "rpcbind", 135: "msrpc", 139: "netbios-ssn", 143: "imap",
@@ -98,7 +121,13 @@ class OpenPortObservation:
     http_stack: str = ""
 
 
+@lru_cache(maxsize=4096)
 def lookup_mac_vendor(mac: str, allow_online: bool = True) -> str:
+    """Resolve a MAC to a vendor name, from the built-in OUI table then the API.
+
+    Cached: a subnet scan asks about the same OUIs over and over, and the free
+    macvendors.com endpoint rate-limits a burst of lookups.
+    """
     clean = mac.strip().upper().replace("-", ":")
     parts = clean.split(":")
     if len(parts) != 6:
@@ -294,7 +323,84 @@ def _format_http_host(host: str, port: int | None = None) -> str:
     return f"{bare}:{port}" if port is not None else bare
 
 
-def discover_host_profile(host: str, timeout: float = 1.2) -> dict[str, Any]:
+_LINUX_ARP_IP_RE = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+_WIN_ARP_LINE_RE = re.compile(r"^\s*(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-fA-F]{2}(?:-[0-9a-fA-F]{2}){5})\s")
+_BSD_ARP_LINE_RE = re.compile(r"\((\d{1,3}(?:\.\d{1,3}){3})\)\s+at\s+([0-9a-fA-F]{1,2}(?::[0-9a-fA-F]{1,2}){5})")
+
+
+def _normalize_mac(raw: str) -> str:
+    parts = re.split(r"[:-]", raw.strip())
+    if len(parts) != 6:
+        return ""
+    try:
+        mac = ":".join(f"{int(part, 16):02X}" for part in parts)
+    except ValueError:
+        return ""
+    return "" if mac in ("FF:FF:FF:FF:FF:FF", "00:00:00:00:00:00") else mac
+
+
+def parse_arp_table(text: str) -> dict[str, str]:
+    """Parse an ARP / neighbour cache dump into ``{ipv4_address: MAC}``.
+
+    Handles the Linux ``/proc/net/arp`` table, Windows ``arp -a`` output and the
+    BSD/macOS ``arp -an`` format. Incomplete entries (no MAC yet) are dropped.
+    """
+    table: dict[str, str] = {}
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.lower().startswith(("ip address", "interface:", "end of table")):
+            continue
+        cols = stripped.split()
+        # Linux /proc/net/arp: "192.168.1.1  0x1  0x2  aa:bb:cc:dd:ee:ff  *  eth0"
+        if len(cols) >= 4 and _LINUX_ARP_IP_RE.match(cols[0]) and cols[1].startswith("0x"):
+            if cols[2] == "0x0":  # incomplete: address resolved, MAC not learned yet
+                continue
+            mac = _normalize_mac(cols[3])
+            if mac:
+                table[cols[0]] = mac
+            continue
+        match = _BSD_ARP_LINE_RE.search(line)
+        if match:
+            mac = _normalize_mac(match.group(2))
+            if mac:
+                table[match.group(1)] = mac
+            continue
+        match = _WIN_ARP_LINE_RE.match(line)
+        if match:
+            mac = _normalize_mac(match.group(2))
+            if mac:
+                table[match.group(1)] = mac
+    return table
+
+
+def read_arp_table(timeout: float = 2.0) -> dict[str, str]:
+    """Read the whole OS ARP / neighbour cache once, as ``{ipv4_address: MAC}``.
+
+    Asking the OS per host (``arp -a <ip>``) costs a process spawn per host and
+    only sees entries the OS has already cached, which is why LAN devices used to
+    print "Not in ARP (off-LAN or offline)" while they were answering on the
+    network. One table read is faster and covers every host that has talked on
+    the link.
+    """
+    try:
+        with open("/proc/net/arp", encoding="utf-8", errors="ignore") as handle:
+            table = parse_arp_table(handle.read())
+        if table:
+            return table
+    except OSError:
+        pass
+    for cmd in (["arp", "-a"], ["arp", "-an"]):
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        table = parse_arp_table(proc.stdout or "")
+        if table:
+            return table
+    return {}
+
+
+def discover_host_profile(host: str, timeout: float = 1.2, arp_table: dict[str, str] | None = None) -> dict[str, Any]:
     sys_name = platform.system().lower()
     is_win = sys_name == "windows"
     bare_host = _strip_ipv6_brackets(host)
@@ -338,7 +444,11 @@ def discover_host_profile(host: str, timeout: float = 1.2) -> dict[str, Any]:
     except (OSError, subprocess.SubprocessError):
         pass
 
-    if not is_self:
+    if not is_self and not is_v6 and arp_table and bare_host in arp_table:
+        # Already resolved from the one-off ARP table read: no subprocess needed.
+        mac = arp_table[bare_host]
+        vendor = lookup_mac_vendor(mac)
+    elif not is_self:
         if is_win:
             arp_cmd = ["netsh", "interface", "ipv6", "show", "neighbors"] if is_v6 else ["arp", "-a", bare_host]
         else:
@@ -851,12 +961,17 @@ def _resolve_connect_addr(bare_host: str) -> str:
 
 
 def _adaptive_timeout(base_timeout: float, rtt_ms_raw: str) -> float:
-    """Scale per-port TCP timeout based on observed ICMP RTT (similar to Nmap RTT adaptation)."""
+    """Scale per-port TCP timeout based on observed ICMP RTT (similar to Nmap RTT adaptation).
+
+    The RTT allowance is added to the configured timeout rather than used as a
+    fixed 1 s floor: a LAN host at 1 ms RTT should be probed at the configured
+    timeout, while a 1,000 ms satellite link gets proportionally longer.
+    """
     m = re.search(r"(\d+(?:\.\d+)?)", rtt_ms_raw or "")
     if not m:
         return max(base_timeout, 2.0)
     rtt_sec = float(m.group(1)) / 1000.0
-    return max(base_timeout, min(6.0, rtt_sec * 2.5 + 1.0))
+    return max(base_timeout, min(6.0, rtt_sec * 2.5 + base_timeout))
 
 
 def _extract_cert_party(entries: Any) -> str:
@@ -911,7 +1026,7 @@ def _probe_tls_http(
         return "", None, None, None, None, None
 
 
-def probe_tcp_port(host: str, port: int, timeout: float = 1.5) -> tuple[str, OpenPortObservation | None]:
+def probe_tcp_port(host: str, port: int, timeout: float = DEFAULT_NETSCAN_TIMEOUT) -> tuple[str, OpenPortObservation | None]:
     """Port-agnostic multi-stage TCP service & version probe (supports IPv4 and IPv6).
 
     1. Resolves hostname once (cached) and connects via TCP (`closed` on RST, `filtered` on timeout).
@@ -990,8 +1105,8 @@ def probe_tcp_port(host: str, port: int, timeout: float = 1.5) -> tuple[str, Ope
 def scan_network_targets(
     target_spec: str,
     ports: list[int] | None = None,
-    timeout: float = 1.5,
-    max_workers: int = 64,
+    timeout: float = DEFAULT_NETSCAN_TIMEOUT,
+    max_workers: int = DEFAULT_MAX_WORKERS,
     offline: bool = False,
     max_hosts: int = MAX_HOSTS_PER_SCAN,
 ) -> ScanReport:
@@ -999,10 +1114,11 @@ def scan_network_targets(
     hosts = parse_network_targets(target_spec, max_hosts=max_hosts)
     port_list = ports or list(DEFAULT_SCAN_PORTS)
     scan_warnings: list[str] = []
+    arp_table = read_arp_table()
 
     raw_profiles: dict[str, dict[str, Any]] = {}
-    with ThreadPoolExecutor(max_workers=min(32, max(1, len(hosts)))) as dpool:
-        fut_map = {dpool.submit(discover_host_profile, h, max(1.5, timeout)): h for h in hosts}
+    with ThreadPoolExecutor(max_workers=min(64, max(1, len(hosts)))) as dpool:
+        fut_map = {dpool.submit(discover_host_profile, h, max(1.5, timeout), arp_table): h for h in hosts}
         for fut in as_completed(fut_map):
             h = fut_map[fut]
             raw_profiles[h] = fut.result()
@@ -1020,8 +1136,9 @@ def scan_network_targets(
     closed_count: dict[str, int] = {h: 0 for h in hosts}
     filtered_ports_by_host: dict[str, list[int]] = {h: [] for h in hosts}
 
-    # Pace single-host concurrency (<= 20 concurrent SYNs/host) to prevent home router NAT / ISP SYN drops
-    paced_workers = min(max_workers, max(1, min(len(probes), len(hosts) * 20)))
+    # Pace single-host concurrency to prevent home router NAT / ISP SYN drops,
+    # while letting a wide subnet run at the full worker count.
+    paced_workers = min(max_workers, max(1, min(len(probes), len(hosts) * MAX_CONCURRENT_PROBES_PER_HOST)))
     with ThreadPoolExecutor(max_workers=paced_workers) as pool:
         p_futs = {pool.submit(probe_tcp_port, h, p, host_timeouts[h]): (h, p) for h, p in probes}
         for p_fut in as_completed(p_futs):
@@ -1052,9 +1169,9 @@ def scan_network_targets(
             filtered_ports_by_host[h] = []
 
     if retry_probes:
-        with ThreadPoolExecutor(max_workers=min(10, len(retry_probes))) as rpool:
+        with ThreadPoolExecutor(max_workers=min(RETRY_MAX_WORKERS, len(retry_probes))) as rpool:
             r_futs = {
-                rpool.submit(probe_tcp_port, h, p, min(6.5, host_timeouts[h] * 1.4)): (h, p)
+                rpool.submit(probe_tcp_port, h, p, min(RETRY_TIMEOUT_CAP, host_timeouts[h] * RETRY_TIMEOUT_FACTOR)): (h, p)
                 for h, p in retry_probes
             }
             for r_fut in as_completed(r_futs):
@@ -1167,6 +1284,10 @@ def scan_network_targets(
         scanned_at=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         duration_seconds=time.perf_counter() - start,
         files_scanned=len(probes),
+        # Damp the score by how many hosts the network has, not by how many
+        # probes were sent: probe count is a function of ports x hosts, so
+        # damping by it erased every finding on any real subnet.
+        score_size_units=len(hosts),
         findings=sorted_findings,
         engines_enabled=[EngineCategory.NETWORK.value],
         host_profiles=host_profiles,

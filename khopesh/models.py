@@ -62,10 +62,13 @@ SEVERITY_WEIGHTS: dict[Severity, int] = {
 #: repository is not graded F just for having more surface area than a script.
 SCORE_SIZE_BASELINE = 25
 
-#: A project with a CRITICAL finding never scores above this, and one with a HIGH
-#: finding never scores above the second value, however large the project is.
+#: A project with a CRITICAL finding never scores above this, one with a HIGH
+#: finding never scores above the second value, and one with a MEDIUM finding
+#: never reaches grade A (so it cannot score above the third value), however
+#: large the project is or however much the size damping divides the penalty.
 CRITICAL_SCORE_CAP = 55
 HIGH_SCORE_CAP = 80
+MEDIUM_SCORE_CAP = 89
 
 #: Policy / hygiene findings (for example "this requirement is not pinned") are
 #: reported separately and cost at most this many points in total.
@@ -125,6 +128,12 @@ class ScanReport:
     warnings: list[str] = field(default_factory=list)
     suppressed_count: int = 0
     baseline_filtered_count: int = 0
+    #: Size unit used to damp the penalty. ``None`` uses ``files_scanned``, which
+    #: is right for code scans. A network scan sets it to the number of hosts
+    #: probed: ``files_scanned`` there is the probe count, and damping by probe
+    #: count would divide a real finding into nothing (a /24 at 55 ports is
+    #: 13,970 probes). ``0`` disables damping entirely.
+    score_size_units: int | None = None
 
     @property
     def kev_count(self) -> int:
@@ -164,8 +173,9 @@ class ScanReport:
         """
         scored = self.scored_findings
         penalty = float(sum(SEVERITY_WEIGHTS[f.severity] for f in scored))
-        if penalty > 0:
-            size = max(self.files_scanned, SCORE_SIZE_BASELINE)
+        units = self.files_scanned if self.score_size_units is None else self.score_size_units
+        if penalty > 0 and units > 0:
+            size = max(units, SCORE_SIZE_BASELINE)
             penalty *= math.sqrt(SCORE_SIZE_BASELINE / size)
         score = 100.0 - penalty
 
@@ -173,6 +183,8 @@ class ScanReport:
             score = min(score, float(CRITICAL_SCORE_CAP))
         elif any(f.severity == Severity.HIGH for f in scored):
             score = min(score, float(HIGH_SCORE_CAP))
+        elif any(f.severity == Severity.MEDIUM for f in scored):
+            score = min(score, float(MEDIUM_SCORE_CAP))
 
         score -= min(POLICY_PENALTY_CAP, POLICY_PENALTY_PER_FINDING * self.policy_count)
         return int(round(max(0.0, min(100.0, score))))
@@ -197,6 +209,7 @@ class ScanReport:
             "scanned_at": self.scanned_at,
             "duration_seconds": round(self.duration_seconds, 3),
             "files_scanned": self.files_scanned,
+            "score_size_units": self.files_scanned if self.score_size_units is None else self.score_size_units,
             "engines_enabled": self.engines_enabled,
             "security_score": self.security_score,
             "grade": self.grade,

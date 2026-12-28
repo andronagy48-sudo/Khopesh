@@ -16,13 +16,23 @@ score = 100 - Σ severity weights × size damping - policy deduction
 | INFO | 0 |
 
 **Size damping.** A 2,000-file repository has more places for a bug to hide than a
-20-file script, so the raw penalty is divided by `√(files_scanned ÷ 25)`. Below 25
-files there is no discount (a small project with a CRITICAL should not look better
-than a large one with the same finding).
+20-file script, so the raw penalty is divided by `√(size_units ÷ 25)`. Below 25 units
+there is no discount (a small project with a CRITICAL should not look better than a
+large one with the same finding).
+
+`size_units` is `files_scanned` for a code scan. A network scan (`netscan`) damps by
+the **number of hosts probed** instead, because its `files_scanned` is the probe
+count: a `/24` at 55 ports is 13,970 probes, and damping a MEDIUM finding by
+`√(25 ÷ 13,970)` divides its 3-point penalty down to 0.13 of a point, which rounds
+back to a perfect 100. Damping by hosts keeps the penalty proportional to how much
+network is actually exposed, and the score no longer depends on how many ports you
+asked for. Setting `size_units` to `0` disables damping entirely.
 
 **Caps.** A project with any CRITICAL finding never scores above 55 (grade D or F),
-and one with any HIGH finding never scores above 80. A single critical bug should
-not be averaged away by a large, otherwise-clean codebase.
+one with any HIGH finding never scores above 80, and one with any MEDIUM finding
+never scores above 89 — so a single MEDIUM finding can never produce grade A,
+however large the project is or however much the damping divides the penalty. A
+finding that is real enough to report should be visible in the grade.
 
 **Policy findings** (`KHOPESH-SCA-003`, unpinned dependency floors) are hygiene,
 not vulnerabilities: an open floor like `requests>=2.0` may resolve to a patched
@@ -42,6 +52,10 @@ total, and never trip `--fail-on`.
 These are real runs of `khopesh scan <repo> --offline` at 1.3.0.
 
 ### `psf/requests` — 61 files, 0 vulnerabilities, 2 policy findings → **99/100, A**
+
+(Measured at the 1.3.0 release. `requests` main has since added two more unpinned
+floors, so the same command now prints 98/100 — the two extra policy findings cost
+0.5 points each and still leave grade A.)
 
 Before 1.3.0 the same command returned **0/100, F** with 29 findings: 11 SAST
 findings in `tests/test_requests.py` (`pickle.loads(pickle.dumps(...))`
@@ -64,6 +78,19 @@ Now: 9 findings — one grouped dependency finding per vulnerable package in
 `cookie` signing, and two config-loader `exec` findings reported at MEDIUM / low
 confidence. Still a D, because flask's dev lockfile really does pin vulnerable
 versions — the score is now measuring that instead of measuring its test suite.
+
+### A home LAN — 254 hosts, 55 ports, 1 MEDIUM → **89/100, B**
+
+```
+khopesh netscan 192.168.1.0/24 --html lan.html
+```
+
+13,970 probes, one MEDIUM finding (self-signed TLS certificate on `192.168.1.1:443`).
+Before this fix that run printed **100/100, A** next to its own MEDIUM finding: the
+penalty was damped by the 13,970 probes to 0.13 points. Now the damping uses the 254
+hosts (×0.31) and the MEDIUM cap holds the score at 89, so the grade matches the
+report. The same run also dropped from 312 s to about 22 s (see the changelog: probe
+concurrency and a shorter default per-port timeout).
 
 ## What the score is not
 
