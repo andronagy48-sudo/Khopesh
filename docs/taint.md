@@ -276,7 +276,7 @@ the flow engine explained, so a sink fed by a parameter keeps being reported, an
 
 ## Measured effect
 
-The four public repositories in `benchmark/real_world/` are the acceptance test. Before
+The public repositories in `benchmark/real_world/` are the acceptance test. Before
 the engine, the SAST rules produced eight false positives on Flask and Jinja, all of
 them a dangerous call with no path to it:
 
@@ -293,7 +293,7 @@ them a dangerous call with no path to it:
 
 All eight are gone, and the true positives on `examples/vulnerable-app` and
 `OWASP/NodeGoat` are unchanged. On the in-house corpus
-(`benchmark/run_sast_benchmark.py`) precision went from 91.2% to 97.5% and recall from
+(`benchmark/run_sast_benchmark.py`) precision went from 91.2% to 100% and recall from
 81.6% to 92.9%, because the inter-procedural cases the old rules guessed at are now
 followed properly. Eight corpus files were added for the field-sensitive,
 compiled-code and route cases: a command stored on the instance and run by another method
@@ -303,13 +303,54 @@ only one key is interpolated (`CWE-89`), the same with a parameterised read (`no
 a Flask route whose path parameter reaches `os.system` (`CWE-78`) and the same route with
 a literal command (`none`). Python-only precision stays at 100% and recall rises to 91.4%.
 
-Route modelling changed none of those numbers: the four repositories are libraries, so
+Route modelling changed none of those numbers: those four repositories are libraries, so
 they register no handlers of their own. It is covered by `tests/test_routes.py` instead,
 with a handler per framework that reaches a sink and one that does not.
 
-The same four repositories carry three weak-source findings (one in Flask, two in Jinja's
-bytecode cache). They are listed in `benchmark/real_world/results.md` under their own
-heading and are not part of the counts above.
+### Eight repositories, including JavaScript
+
+The benchmark grew to eight public repositories, four of them new for the JavaScript
+engine: `appsecco/dvna` (a deliberately vulnerable Node app), `pallets/itsdangerous`,
+`encode/starlette` and `pallets/werkzeug`.
+
+| Repository | Findings at MEDIUM+ | True positive | False positive | Weak-source LOW |
+| --- | ---: | ---: | ---: | ---: |
+| psf/requests | 0 | 0 | 0 | 0 |
+| pallets/flask | 0 | 0 | 0 | 1 |
+| pallets/jinja | 3 | 3 | 0 | 2 |
+| OWASP/NodeGoat | 11 | 11 | 0 | 0 |
+| appsecco/dvna | 3 | 3 | 0 | 0 |
+| pallets/itsdangerous | 3 | 3 | 0 | 0 |
+| encode/starlette | 26 | 26 | 0 | 0 |
+| pallets/werkzeug | 1 | 0 | 1 | 1 |
+
+47 findings at MEDIUM+, 46 true positives, one false positive (97.9% precision), and four
+weak-source findings in their own column, never added to the count.
+
+The one false positive is `src/werkzeug/debug/shared/debugger.js:273`, `tmp.innerHTML =
+data`, where `data` is the server's own response to the command the developer typed into
+Werkzeug's debugger console. The JavaScript flow engine does not model `fetch()`, so no
+path exists and the pattern rule reports the line with no path - which is exactly the
+class of finding the Python engine removed and the JavaScript one cannot yet. The
+`innerHTML` rule stays in the pattern set for sinks fed by a parameter or an unmodelled
+call, so this is the price of that recall.
+
+Starlette's 26 findings are all CI/CD rules (an action pinned to a tag rather than a
+commit SHA, workflows without a `permissions` block), reviewed as true positives under
+the same rule definition applied to Jinja and NodeGoat. dvna's two SAST findings are the
+app's own command-injection and code-injection exercises.
+
+### What the JavaScript engine caught
+
+On dvna it reports `exec('ping -c 2 ' + req.body.address)` and `mathjs.eval(req.body.eqn)`
+with a source-to-sink path. Minified bundles (`*.min.js`, `*.bundle.js`) are skipped
+before analysis: they are somebody else's code with no readable line to point at, and on
+dvna they were five false positives.
+
+Weak-source findings across the eight: one in Flask, two in Jinja's bytecode cache and one
+in werkzeug (`open(path, "rb")` in `utils.py`). They are listed in
+`benchmark/real_world/results.md` under their own heading and are not part of the counts
+above.
 
 Run it yourself:
 
@@ -317,7 +358,7 @@ Run it yourself:
 khopesh scan . --json report.json     # every taint finding has a "dataflow" list
 khopesh scan . --no-weak-sources      # hide the config-file / env-var section
 python benchmark/run_real_world_benchmark.py --repo pallets/flask --repo pallets/jinja \
-  --markdown /tmp/results.md
+  --repo appsecco/dvna --repo encode/starlette --markdown /tmp/results.md
 ```
 
 ## Extending it

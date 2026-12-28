@@ -8,8 +8,8 @@
       "commit": "0829e2000fcdc6d2a9874b0d6810d597ae8aeae0",
       "tool_version": "khopesh 1.5.0",
       "files_scanned": 61,
-      "runtime_seconds": 0.203,
-      "wall_seconds": 0.448,
+      "runtime_seconds": 0.187,
+      "wall_seconds": 0.419,
       "findings": 4,
       "by_severity": {
         "CRITICAL": 0,
@@ -43,8 +43,8 @@
       "commit": "49943b5a94413a530761350f04e896f76e8d620e",
       "tool_version": "khopesh 1.5.0",
       "files_scanned": 46,
-      "runtime_seconds": 0.234,
-      "wall_seconds": 0.462,
+      "runtime_seconds": 0.223,
+      "wall_seconds": 0.452,
       "findings": 8,
       "by_severity": {
         "CRITICAL": 1,
@@ -84,8 +84,8 @@
       "commit": "b09c8735acaa4c2672efd24a254c417c161c0ded",
       "tool_version": "khopesh 1.5.0",
       "files_scanned": 46,
-      "runtime_seconds": 0.527,
-      "wall_seconds": 0.827,
+      "runtime_seconds": 0.488,
+      "wall_seconds": 0.742,
       "findings": 14,
       "by_severity": {
         "CRITICAL": 2,
@@ -152,8 +152,8 @@
       "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
       "tool_version": "khopesh 1.5.0",
       "files_scanned": 71,
-      "runtime_seconds": 0.097,
-      "wall_seconds": 0.296,
+      "runtime_seconds": 0.119,
+      "wall_seconds": 0.367,
       "findings": 74,
       "by_severity": {
         "CRITICAL": 20,
@@ -255,6 +255,371 @@
             "line": 21,
             "verdict": "tp",
             "note": "actions/setup-node@v1 is a movable tag."
+          }
+        ]
+      }
+    },
+    {
+      "repo": "appsecco/dvna",
+      "url": "https://github.com/appsecco/dvna",
+      "commit": "9ba473add536f66ac9007966acb2a775dd31277a",
+      "tool_version": "khopesh 1.5.0",
+      "files_scanned": 116,
+      "runtime_seconds": 0.053,
+      "wall_seconds": 0.267,
+      "findings": 7,
+      "by_severity": {
+        "CRITICAL": 2,
+        "HIGH": 3,
+        "MEDIUM": 2,
+        "LOW": 0,
+        "INFO": 0
+      },
+      "policy_findings": 0,
+      "sca": {
+        "findings": 4,
+        "advisories": 13
+      },
+      "code_rules": {
+        "findings": 3,
+        "weak_findings": 0,
+        "weak": [],
+        "tp": 3,
+        "fp": 0,
+        "unreviewed": [],
+        "labels": [
+          {
+            "rule": "KHOPESH-CFG-004",
+            "file": "Dockerfile",
+            "line": 1,
+            "verdict": "tp",
+            "note": "DVNA's Dockerfile runs the container as root; the rule flags exactly that."
+          },
+          {
+            "rule": "KHOPESH-SAST-103",
+            "file": "core/appHandler.js",
+            "line": 39,
+            "verdict": "tp",
+            "note": "DVNA's command-injection exercise: req.body.address is concatenated into exec('ping -c 2 ...')."
+          },
+          {
+            "rule": "KHOPESH-SAST-102",
+            "file": "core/appHandler.js",
+            "line": 197,
+            "verdict": "tp",
+            "note": "DVNA's code-injection exercise: req.body.eqn reaches mathjs.eval()."
+          }
+        ]
+      }
+    },
+    {
+      "repo": "pallets/itsdangerous",
+      "url": "https://github.com/pallets/itsdangerous",
+      "commit": "672971d66a2ef9f85151e53283113f33d642dabd",
+      "tool_version": "khopesh 1.5.0",
+      "files_scanned": 28,
+      "runtime_seconds": 0.054,
+      "wall_seconds": 0.265,
+      "findings": 12,
+      "by_severity": {
+        "CRITICAL": 2,
+        "HIGH": 2,
+        "MEDIUM": 7,
+        "LOW": 1,
+        "INFO": 0
+      },
+      "policy_findings": 0,
+      "sca": {
+        "findings": 9,
+        "advisories": 54
+      },
+      "code_rules": {
+        "findings": 3,
+        "weak_findings": 0,
+        "weak": [],
+        "tp": 3,
+        "fp": 0,
+        "unreviewed": [],
+        "labels": [
+          {
+            "rule": "KHOPESH-GHA-004",
+            "file": ".github/workflows/pre-commit.yaml",
+            "line": 1,
+            "verdict": "tp",
+            "note": "No permissions block, so the workflow inherits the repository default token scope. True positive per the rule's own definition."
+          },
+          {
+            "rule": "KHOPESH-GHA-004",
+            "file": ".github/workflows/publish.yaml",
+            "line": 1,
+            "verdict": "tp",
+            "note": "No permissions block, so the workflow inherits the repository default token scope. True positive per the rule's own definition."
+          },
+          {
+            "rule": "KHOPESH-GHA-004",
+            "file": ".github/workflows/tests.yaml",
+            "line": 1,
+            "verdict": "tp",
+            "note": "No permissions block, so the workflow inherits the repository default token scope. True positive per the rule's own definition."
+          }
+        ]
+      }
+    },
+    {
+      "repo": "encode/starlette",
+      "url": "https://github.com/encode/starlette",
+      "commit": "a82d6354056b4a4e6454d95868677077b7fbb60d",
+      "tool_version": "khopesh 1.5.0",
+      "files_scanned": 68,
+      "runtime_seconds": 0.32,
+      "wall_seconds": 0.551,
+      "findings": 27,
+      "by_severity": {
+        "CRITICAL": 0,
+        "HIGH": 0,
+        "MEDIUM": 11,
+        "LOW": 16,
+        "INFO": 0
+      },
+      "policy_findings": 1,
+      "sca": {
+        "findings": 1,
+        "advisories": 2
+      },
+      "code_rules": {
+        "findings": 26,
+        "weak_findings": 0,
+        "weak": [],
+        "tp": 26,
+        "fp": 0,
+        "unreviewed": [],
+        "labels": [
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/benchmark.yml",
+            "line": 30,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/benchmark.yml",
+            "line": 40,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/main.yml",
+            "line": 28,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/main.yml",
+            "line": 56,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/main.yml",
+            "line": 81,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/main.yml",
+            "line": 92,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/main.yml",
+            "line": 102,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 24,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 67,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 119,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/zizmor.yml",
+            "line": 25,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/benchmark.yml",
+            "line": 25,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/main.yml",
+            "line": 23,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/main.yml",
+            "line": 76,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 17,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 36,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 42,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 61,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 84,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 87,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 93,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 98,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 110,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/publish.yml",
+            "line": 114,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/zizmor.yml",
+            "line": 20,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          },
+          {
+            "rule": "KHOPESH-GHA-003",
+            "file": ".github/workflows/zizmor.yml",
+            "line": 35,
+            "verdict": "tp",
+            "note": "Action referenced by tag, not a full commit SHA: the tag can be moved, which is the supply-chain risk the rule names. Reviewed as a true positive by the project's own rule definition, the same way the jinja and NodeGoat workflow findings are."
+          }
+        ]
+      }
+    },
+    {
+      "repo": "pallets/werkzeug",
+      "url": "https://github.com/pallets/werkzeug",
+      "commit": "48d43973bb934b4dd918a071f88c59deea84fdf0",
+      "tool_version": "khopesh 1.5.0",
+      "files_scanned": 84,
+      "runtime_seconds": 0.737,
+      "wall_seconds": 1.023,
+      "findings": 3,
+      "by_severity": {
+        "CRITICAL": 0,
+        "HIGH": 1,
+        "MEDIUM": 1,
+        "LOW": 0,
+        "INFO": 0
+      },
+      "policy_findings": 0,
+      "sca": {
+        "findings": 1,
+        "advisories": 30
+      },
+      "code_rules": {
+        "findings": 1,
+        "weak_findings": 1,
+        "weak": [
+          {
+            "rule": "KHOPESH-SAST-011",
+            "file": "src/werkzeug/utils.py:425",
+            "title": "File path from untrusted input (open)"
+          }
+        ],
+        "tp": 0,
+        "fp": 1,
+        "unreviewed": [],
+        "labels": [
+          {
+            "rule": "KHOPESH-SAST-101",
+            "file": "src/werkzeug/debug/shared/debugger.js",
+            "line": 273,
+            "verdict": "fp",
+            "note": "The debugger console renders the server's own response to the command the developer typed in the browser. Nothing from an HTTP request reaches it, and the debugger is a local development tool. Reported by the JavaScript pattern rule, which carries no path (the flow engine models fetch() only as an unknown call)."
           }
         ]
       }

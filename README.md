@@ -80,7 +80,7 @@ then severity.
 
 The tool is measured two ways, and both publish the misses.
 
-- **Labelled corpus** (`benchmark/sast_corpus/`, 69 files with known expected CWEs): 97.5%
+- **Labelled corpus** (`benchmark/sast_corpus/`, 69 files with known expected CWEs): 100%
   precision and 92.9% recall on its own rules (100% precision on Python alone), side by side
   with Bandit on the same Python subset. Details in [benchmark/README.md](benchmark/README.md).
 - **Four public repositories** (`benchmark/real_world/`, reviewed by hand at a pinned commit):

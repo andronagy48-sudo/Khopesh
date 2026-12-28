@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T18:17:42Z",
+  "generated_at": "2026-12-28T18:41:17Z",
   "corpus": {
     "total_files": 69,
     "python_files": 56,
@@ -10,11 +10,11 @@
     "files_evaluated": 69,
     "overall": {
       "tp": 39,
-      "fp": 1,
+      "fp": 0,
       "fn": 3,
-      "precision": 0.975,
+      "precision": 1.0,
       "recall": 0.9286,
-      "f1": 0.9512
+      "f1": 0.963
     },
     "per_cwe": {
       "CWE-295": {
@@ -75,11 +75,11 @@
       },
       "CWE-79": {
         "tp": 3,
-        "fp": 1,
+        "fp": 0,
         "fn": 0,
-        "precision": 0.75,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.8571
+        "f1": 1.0
       },
       "CWE-798": {
         "tp": 3,
@@ -123,15 +123,7 @@
         "missed_count": 1
       }
     ],
-    "false_positives": [
-      {
-        "file": "js_xss_hard_dompurify_safe.js",
-        "cwe": "CWE-79",
-        "rule_id": "KHOPESH-SAST-101",
-        "line": 3,
-        "snippet": "el.innerHTML = DOMPurify.sanitize(userHtml);"
-      }
-    ]
+    "false_positives": []
   },
   "khopesh_python": {
     "tool": "Khopesh (Python)",

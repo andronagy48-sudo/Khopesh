@@ -478,11 +478,35 @@ JS_TS_RULES: list[tuple[str, str, Severity, re.Pattern[str], str, str, str, str]
 ]
 
 
-_LITERAL_ARG = re.compile(r"""^\s*['"`]""")
+_LITERAL_ARG = re.compile(r"""^\s*(['"`])(?:[^'"`\\]|\\.)*\1\s*\)""")
+
+
+_HTML_RHS = re.compile(r"""innerHTML\s*=\s*['"`]""")
+_HTML_RHS_NEXT = re.compile(r"""innerHTML\s*=\s*$""")
+
+
+_HTML_SANITIZED = re.compile(r"(?:sanitize|escapeHtml|escapeHTML|escapeText|DOMPurify)\s*\(", re.IGNORECASE)
+
+
+def _static_html_assignment(line: str, match: re.Match[str]) -> bool:
+    """True when the assigned HTML is a literal or goes through a sanitiser.
+
+    The data-flow engine already knows both cases; this keeps the pattern rule from
+    re-reporting a line the flow engine deliberately left alone.
+    """
+    if _HTML_RHS.search(line):
+        return True
+    if _HTML_SANITIZED.search(line):
+        return True
+    return bool(_HTML_RHS_NEXT.search(line.rstrip()))
 
 
 def _static_eval_argument(line: str, match: re.Match[str]) -> bool:
-    """True for ``eval("1 + 1")`` / ``new Function('return 1')``: no data flows in."""
+    """True for ``eval("1 + 1")``: one literal argument and nothing else.
+
+    ``new Function('a', 'b', body)`` is not static - only the parameter names are
+    literals - so the check requires the literal to be the whole argument list.
+    """
     rest = line[match.end() :]
     return bool(_LITERAL_ARG.match(rest))
 
@@ -495,6 +519,11 @@ def scan_file_sast(
 ) -> list[Finding]:
     suffix = file_path.suffix.lower()
     if suffix not in {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs"}:
+        return []
+    # Minified bundles are somebody else's code and carry no readable line for a
+    # finding to point at: they are skipped, the way dependency scanning treats
+    # vendored libraries.
+    if file_path.name.endswith((".min.js", ".min.mjs", ".bundle.js")):
         return []
 
     try:
@@ -540,6 +569,8 @@ def scan_file_sast(
                 continue
             match = pattern.search(clean_line)
             if match and rule_id == "KHOPESH-SAST-102" and _static_eval_argument(clean_line, match):
+                continue
+            if match and js_flow and rule_id == "KHOPESH-SAST-101" and _static_html_assignment(clean_line, match):
                 continue
             if match:
                 findings.append(

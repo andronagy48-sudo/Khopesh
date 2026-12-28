@@ -21,7 +21,7 @@ score against it would measure nothing. Say so in a README rather than quoting a
 
 ```bash
 python benchmark/run_real_world_benchmark.py \
-  --repo psf/requests --repo pallets/flask --repo pallets/jinja --repo OWASP/NodeGoat \
+  --repo psf/requests --repo pallets/flask --repo pallets/jinja --repo OWASP/NodeGoat --repo appsecco/dvna --repo pallets/itsdangerous --repo encode/starlette --repo pallets/werkzeug \
   --markdown benchmark/real_world/results.md \
   --json benchmark/real_world/results.json
 ```

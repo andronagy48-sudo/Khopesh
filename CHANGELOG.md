@@ -27,6 +27,17 @@ All notable changes to Khopesh are documented here. The format follows
 
 ### Changed
 
+- **JavaScript pattern rules and the flow engine no longer double-report.** With the
+  `[js]` extra installed a pattern rule is skipped on the lines the flow engine explained,
+  `eval("1 + 1")` (one literal argument) and `el.innerHTML = "<p>"` are no longer findings,
+  an `innerHTML` assignment that goes through a sanitiser is left to the flow engine, and
+  minified bundles (`*.min.js`, `*.bundle.js`) are skipped: on `appsecco/dvna` that removed
+  five false positives from vendored jQuery and Showdown.
+- **Benchmark: eight public repositories.** `appsecco/dvna`, `pallets/itsdangerous`,
+  `encode/starlette` and `pallets/werkzeug` join the four existing ones: 47 findings at
+  MEDIUM+, 46 reviewed true positives, one false positive (97.9% precision), four
+  weak-source findings in their own column. The in-house corpus goes from 97.5% to 100%
+  precision at 92.9% recall.
 - **Weak-source findings are reported by default.** A path that starts at a local file, an
   environment variable or a stream is now reported at LOW confidence, marked weak, in its
   own section of the terminal, Markdown, HTML and SARIF output. The headline count, the

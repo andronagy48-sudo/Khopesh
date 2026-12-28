@@ -5,7 +5,7 @@ This directory contains a reproducible benchmark suite for measuring Khopesh's a
 1. **SAST & Secrets (`benchmark/sast_corpus/` + `benchmark/run_sast_benchmark.py`)**: A 69-file labeled corpus (56 Python, 13 JavaScript/TypeScript) measuring precision, recall, and F1 per CWE and overall, with optional side-by-side comparison against [Bandit](https://bandit.readthedocs.io/) on the Python subset.
 2. **Network Fingerprinting & CVE Recall (`benchmark/docker-compose.yml` + `benchmark/ground_truth.json` + `benchmark/run_network_benchmark.py`)**: Six version-pinned official Docker images bound exclusively to `127.0.0.1`, measuring service detection rate, exact version accuracy, and must-detect CVE recall, with optional side-by-side comparison against `nmap -sV`. The harness writes `benchmark/results/network_results.md` and `.json` when you run it; those files are **not committed** (they depend on the Docker images, host timing and `nmap` version you have), so run it yourself or read the artifact from the Benchmark workflow run.
 
-3. **Real-world repositories (`benchmark/real_world/`)**: four public repositories - `psf/requests`, `pallets/flask`, `pallets/jinja` and `OWASP/NodeGoat` - scanned at a pinned commit, with every dependency advisory verified against the bundled database and every other finding reviewed by hand. See [`real_world/README.md`](real_world/README.md) and the generated [`real_world/results.md`](real_world/results.md).
+3. **Real-world repositories (`benchmark/real_world/`)**: eight public repositories - `psf/requests`, `pallets/flask`, `pallets/jinja`, `pallets/itsdangerous`, `pallets/werkzeug`, `encode/starlette`, `OWASP/NodeGoat` and `appsecco/dvna` - scanned at a pinned commit, with every dependency advisory verified against the bundled database and every other finding reviewed by hand. See [`real_world/README.md`](real_world/README.md) and the generated [`real_world/results.md`](real_world/results.md).
 
 The goal is honest measurement, not tuning the scanner to pass a test suite. Deliberately hard cases (interprocedural taint, container/dict taint, aliased imports, sanitizer functions, and unimplemented CWE classes such as `CWE-330`) are included so misses and false positives are visible.
 
@@ -64,16 +64,22 @@ The SAST numbers below were re-measured at 1.3.0 (2026-12-28) and are unchanged 
 
 ## Real-World Results (summary)
 
-Measured with `python benchmark/run_real_world_benchmark.py --repo psf/requests --repo pallets/flask --repo pallets/jinja --repo OWASP/NodeGoat`, offline, at the commits in `real_world/results.json`:
+Measured with `python benchmark/run_real_world_benchmark.py` over eight public repositories, offline, at the commits in `real_world/results.json`:
 
-| Repository | Findings | Dependency advisories (verified) | Code/CI true positive | Code/CI false positive |
-| --- | ---: | ---: | ---: | ---: |
-| psf/requests | 4 | 18 | 0 | 0 |
-| pallets/flask | 7 | 54 | 0 | 0 |
-| pallets/jinja | 12 | 54 | 3 | 0 |
-| OWASP/NodeGoat | 74 | 247 | 11 | 0 |
+| Repository | Findings (all engines) | Dependency advisories (verified) | Code/CI at MEDIUM+ | True positive | False positive | Weak-source LOW |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [psf/requests](https://github.com/psf/requests) | 4 | 18 | 0 | 0 | 0 | 0 |
+| [pallets/flask](https://github.com/pallets/flask) | 8 | 54 | 0 | 0 | 0 | 1 |
+| [pallets/jinja](https://github.com/pallets/jinja) | 14 | 54 | 3 | 3 | 0 | 2 |
+| [OWASP/NodeGoat](https://github.com/OWASP/NodeGoat) | 74 | 247 | 11 | 11 | 0 | 0 |
+| [appsecco/dvna](https://github.com/appsecco/dvna) | 7 | 13 | 3 | 3 | 0 | 0 |
+| [pallets/itsdangerous](https://github.com/pallets/itsdangerous) | 12 | 54 | 3 | 3 | 0 | 0 |
+| [encode/starlette](https://github.com/encode/starlette) | 27 | 2 | 26 | 26 | 0 | 0 |
+| [pallets/werkzeug](https://github.com/pallets/werkzeug) | 3 | 30 | 1 | 0 | 1 | 1 |
 
-All 373 dependency advisories matched an affected version range in the bundled NVD/OSV data; none was invented and none was missed. Every code and CI finding on these four repositories is now a true positive: the eight false positives this benchmark used to publish (Flask's and Jinja's own `exec`, `pickle` and `sha1` calls) disappeared with the 1.4.0 data-flow engine, which reports a dangerous call only when a taint path reaches it. Per-finding verdicts are in `real_world/results.md`, and `docs/taint.md` explains each of the eight.
+47 code and CI findings at MEDIUM+ across the eight repositories, 46 reviewed true positives and 1 false positive (97.9% precision), plus 4 weak-source findings in their own column - never added to the headline count. Every dependency advisory that has an affected range in the bundled NVD/OSV data matched one; none was invented.
+
+The eight false positives this benchmark used to publish (Flask's and Jinja's own `exec`, `pickle` and `sha1` calls) disappeared with the 1.4.0 data-flow engine, which reports a dangerous call only when a taint path reaches it. The one remaining false positive is Werkzeug's debugger console (`tmp.innerHTML = data`), where the JavaScript engine has no `fetch()` model to build a path with and the pattern rule reports the line; `docs/taint.md` explains that limit. Per-finding verdicts are in `real_world/results.md`.
 
 ## Latest SAST Results
 
@@ -86,7 +92,7 @@ Measured with `python benchmark/run_sast_benchmark.py` against `benchmark/sast_c
 
 | Tool | Scope | Files | TP | FP | FN | Precision | Recall | F1 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Khopesh | All (Python + JS/TS) | 69 | 39 | 1 | 3 | 97.5% | 92.9% | 95.1% |
+| Khopesh | All (Python + JS/TS) | 69 | 39 | 0 | 3 | 100.0% | 92.9% | 96.3% |
 | Khopesh | Python only | 56 | 32 | 0 | 3 | 100.0% | 91.4% | 95.5% |
 | Bandit (1.9.4) | Python only | 56 | 30 | 22 | 5 | 57.7% | 85.7% | 69.0% |
 
