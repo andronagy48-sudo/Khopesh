@@ -78,21 +78,21 @@ then severity.
 
 The tool is measured two ways, and both publish the misses.
 
-- **Labelled corpus** (`benchmark/sast_corpus/`, 61 files with known expected CWEs): 91.2%
-  precision and 81.6% recall on its own rules, side by side with Bandit on the same Python
+- **Labelled corpus** (`benchmark/sast_corpus/`, 61 files with known expected CWEs): 97.2%
+  precision and 92.1% recall on its own rules, side by side with Bandit on the same Python
   subset. Details in [benchmark/README.md](benchmark/README.md).
 - **Four public repositories** (`benchmark/real_world/`, reviewed by hand at a pinned commit):
   373 dependency advisories, all confirmed against the bundled NVD/OSV data, 0 invented and 0
-  missed; 22 code and CI findings, 14 true positives and 8 false positives. Every false
-  positive was a SAST rule firing on a library's own intentional `exec`, `pickle` or `sha1` -
-  the honest weak spot is framework code, and
-  [benchmark/real_world/README.md](benchmark/real_world/README.md) lists each verdict.
+  missed; 14 code and CI findings, all 14 true positives and 0 false positives. The eight
+  false positives this benchmark used to publish were the reason for the data-flow engine in
+  1.4.0: they were dangerous calls with no path to them, and
+  [docs/taint.md](docs/taint.md) lists each one and what replaced it.
 
 | Repository | Findings | Dependency advisories | Code/CI true positive | Code/CI false positive |
 | --- | ---: | ---: | ---: | ---: |
 | psf/requests | 4 | 18 | 0 | 0 |
-| pallets/flask | 10 | 54 | 0 | 3 |
-| pallets/jinja | 17 | 54 | 3 | 5 |
+| pallets/flask | 7 | 54 | 0 | 0 |
+| pallets/jinja | 12 | 54 | 3 | 0 |
 | OWASP/NodeGoat | 74 | 247 | 11 | 0 |
 
 OWASP Benchmark is a Java benchmark and Khopesh has no Java rules, so it is not scored there.
@@ -111,9 +111,16 @@ Pick it when you want:
 - **A score you can defend.** The posture score is size-normalised and separates hygiene issues from vulnerabilities — see [docs/scoring.md](docs/scoring.md).
 - **Reports you can attach.** HTML dashboard, SARIF for GitHub code scanning, JSON, Markdown, CycloneDX SBOM.
 
-Do **not** pick it when you need deep data-flow analysis across many files, a
-managed policy engine, or continuous monitoring. Khopesh is a fast first pass with
-honest limits — [benchmark/README.md](benchmark/README.md) publishes what it misses.
+Since 1.4.0 the Python SAST engine is a real taint tracker: it follows request data,
+function arguments and return values across files, and only reports a dangerous call
+when the path reaches it — every such finding carries the source line, the functions in
+between and the sink line ([docs/taint.md](docs/taint.md)).
+
+Do **not** pick it when you need whole-program analysis in several languages at once
+(only Python has data-flow here), field-sensitive object tracking, framework route
+modelling, a managed policy engine, or continuous monitoring. Khopesh is a fast first
+pass with honest limits — [docs/taint.md](docs/taint.md) and
+[benchmark/README.md](benchmark/README.md) publish what it misses.
 
 ---
 
@@ -137,6 +144,7 @@ honest limits — [benchmark/README.md](benchmark/README.md) publishes what it m
 | `TARGET` | `.` | Directory, file, IPv4/IPv6 address, hostname, or CIDR |
 | `--engines LIST` | all | `sast,secrets,sca,config,cicd,pcap` (comma-separated) |
 | `--include-tests` | off | Also scan `tests/`, `examples/`, `docs/`, `vendor/` (skipped by default) |
+| `--taint-weak-sources` | off | Also report data-flow paths that start at a local file, an environment variable or a stream (configuration, not attacker input) |
 | `--exclude GLOB` | — | Extra path glob to skip (repeatable; `.khopeshignore` also works) |
 | `--offline` | off | No live OSV/NVD/EPSS lookups |
 | `--sbom FILE` | — | Also write a CycloneDX SBOM |
@@ -161,7 +169,7 @@ Exit codes: `0` clean, `1` a `--fail-on` gate tripped, `2` bad usage or target.
 
 | Engine | Checks |
 | --- | --- |
-| SAST | SQL injection, command injection, `eval`/`exec`, `pickle`/YAML deserialisation, TLS verification off, `debug=True`, `mktemp`, weak hashes — Python AST + JS/TS patterns |
+| SAST | Data-flow taint analysis for Python (sources → functions → sinks, with the path on every finding): SQL injection, command injection, `eval`/`exec`, `pickle`/YAML deserialisation, path traversal, template injection; plus TLS verification off, `debug=True`, `mktemp`, weak hashes and JS/TS patterns |
 | Secrets | AWS/GitHub/Stripe/Slack tokens, private key blocks, frontend-exposed server secrets, high-entropy assignments |
 | SCA | `requirements.txt`, `pyproject.toml`, `poetry.lock`, `uv.lock`, `Pipfile.lock`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` against the bundled CVE database and OSV.dev |
 | Config | Dockerfile / Compose hardening, web server config, permissive CORS, CSP `unsafe-eval` |

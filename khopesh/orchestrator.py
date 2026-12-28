@@ -13,6 +13,7 @@ from khopesh.engines.pcap_engine import scan_pcap_file
 from khopesh.engines.sast_engine import scan_file_sast
 from khopesh.engines.sca_engine import DependencyRef, parse_dependencies, scan_dependencies_sca
 from khopesh.engines.secrets_engine import scan_file_secrets
+from khopesh.engines.taint import MAX_INDEXED_MODULES, ProjectIndex
 from khopesh.engines.workflow_engine import scan_file_workflow
 from khopesh.models import EngineCategory, Finding, ScanReport
 from khopesh.suppression import (
@@ -114,6 +115,7 @@ def run_scan(
     baseline_path: Path | None = None,
     sbom_deps_out: list[DependencyRef] | None = None,
     include_tests: bool = False,
+    include_weak_sources: bool = False,
 ) -> ScanReport:
     start = time.perf_counter()
     target = target.resolve()
@@ -138,6 +140,25 @@ def run_scan(
     all_findings: list[Finding] = []
     all_deps: list[DependencyRef] = []
 
+    # SAST is inter-procedural: one index over every Python module in the scan lets
+    # the taint engine follow data across files and resolve a function's callers.
+    # Above MAX_INDEXED_MODULES the index is skipped and each file is analysed alone,
+    # which only costs precision on cross-file paths.
+    sast_project: ProjectIndex | None = None
+    if EngineCategory.SAST in engines:
+        py_sources: list[tuple[str, Path, str]] = []
+        for fp in files:
+            if fp.suffix.lower() != ".py":
+                continue
+            rel = fp.relative_to(base_dir).as_posix() if fp != target or target.is_dir() else fp.name
+            try:
+                py_sources.append((rel, fp, fp.read_text(encoding="utf-8", errors="ignore")))
+            except OSError:
+                continue
+        if 0 < len(py_sources) <= MAX_INDEXED_MODULES:
+            sast_project = ProjectIndex.from_sources(py_sources, include_weak=include_weak_sources)
+            sast_project.analyse()
+
     def _process_file(fp: Path) -> tuple[list[Finding], list[DependencyRef]]:
         rel = fp.relative_to(base_dir).as_posix() if fp != target or target.is_dir() else fp.name
         local_findings: list[Finding] = []
@@ -149,7 +170,7 @@ def run_scan(
             return local_findings, local_deps
 
         if EngineCategory.SAST in engines:
-            local_findings.extend(scan_file_sast(fp, rel))
+            local_findings.extend(scan_file_sast(fp, rel, project=sast_project))
         if EngineCategory.SECRETS in engines:
             local_findings.extend(scan_file_secrets(fp, rel))
         if EngineCategory.CONFIG in engines:

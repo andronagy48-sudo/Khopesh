@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T15:04:18Z",
+  "generated_at": "2026-12-28T17:50:55Z",
   "corpus": {
     "total_files": 61,
     "python_files": 48,
@@ -9,16 +9,144 @@
     "tool": "Khopesh (All)",
     "files_evaluated": 61,
     "overall": {
-      "tp": 31,
-      "fp": 3,
-      "fn": 7,
-      "precision": 0.9118,
-      "recall": 0.8158,
-      "f1": 0.8611
+      "tp": 35,
+      "fp": 1,
+      "fn": 3,
+      "precision": 0.9722,
+      "recall": 0.9211,
+      "f1": 0.9459
     },
     "per_cwe": {
       "CWE-295": {
         "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "CWE-327": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "CWE-330": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 2,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "CWE-377": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "CWE-489": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "CWE-502": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "CWE-78": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "CWE-79": {
+        "tp": 3,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.8571
+      },
+      "CWE-798": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571
+      },
+      "CWE-89": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "CWE-95": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    "misses": [
+      {
+        "file": "py_random_reset_code_insecure.py",
+        "expected_cwe": "CWE-330",
+        "missed_count": 1
+      },
+      {
+        "file": "py_random_token_insecure.py",
+        "expected_cwe": "CWE-330",
+        "missed_count": 1
+      },
+      {
+        "file": "py_secret_hard_split_concat.py",
+        "expected_cwe": "CWE-798",
+        "missed_count": 1
+      }
+    ],
+    "false_positives": [
+      {
+        "file": "js_xss_hard_dompurify_safe.js",
+        "cwe": "CWE-79",
+        "rule_id": "KHOPESH-SAST-101",
+        "line": 3,
+        "snippet": "el.innerHTML = DOMPurify.sanitize(userHtml);"
+      }
+    ]
+  },
+  "khopesh_python": {
+    "tool": "Khopesh (Python)",
+    "files_evaluated": 48,
+    "overall": {
+      "tp": 28,
+      "fp": 0,
+      "fn": 3,
+      "precision": 1.0,
+      "recall": 0.9032,
+      "f1": 0.9492
+    },
+    "per_cwe": {
+      "CWE-295": {
+        "tp": 2,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -67,19 +195,11 @@
       },
       "CWE-78": {
         "tp": 6,
-        "fp": 1,
-        "fn": 1,
-        "precision": 0.8571,
-        "recall": 0.8571,
-        "f1": 0.8571
-      },
-      "CWE-79": {
-        "tp": 3,
-        "fp": 1,
+        "fp": 0,
         "fn": 0,
-        "precision": 0.75,
+        "precision": 1.0,
         "recall": 1.0,
-        "f1": 0.8571
+        "f1": 1.0
       },
       "CWE-798": {
         "tp": 3,
@@ -90,33 +210,23 @@
         "f1": 0.8571
       },
       "CWE-89": {
-        "tp": 5,
-        "fp": 1,
-        "fn": 2,
-        "precision": 0.8333,
-        "recall": 0.7143,
-        "f1": 0.7692
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
       },
       "CWE-95": {
-        "tp": 4,
+        "tp": 3,
         "fp": 0,
-        "fn": 1,
+        "fn": 0,
         "precision": 1.0,
-        "recall": 0.8,
-        "f1": 0.8889
+        "recall": 1.0,
+        "f1": 1.0
       }
     },
     "misses": [
-      {
-        "file": "py_cmdi_hard_aliased_import.py",
-        "expected_cwe": "CWE-78",
-        "missed_count": 1
-      },
-      {
-        "file": "py_eval_hard_builtin_alias.py",
-        "expected_cwe": "CWE-95",
-        "missed_count": 1
-      },
       {
         "file": "py_random_reset_code_insecure.py",
         "expected_cwe": "CWE-330",
@@ -131,188 +241,9 @@
         "file": "py_secret_hard_split_concat.py",
         "expected_cwe": "CWE-798",
         "missed_count": 1
-      },
-      {
-        "file": "py_sqli_hard_dict_taint.py",
-        "expected_cwe": "CWE-89",
-        "missed_count": 1
-      },
-      {
-        "file": "py_sqli_hard_interprocedural.py",
-        "expected_cwe": "CWE-89",
-        "missed_count": 1
       }
     ],
-    "false_positives": [
-      {
-        "file": "js_xss_hard_dompurify_safe.js",
-        "cwe": "CWE-79",
-        "rule_id": "KHOPESH-SAST-101",
-        "line": 3,
-        "snippet": "el.innerHTML = DOMPurify.sanitize(userHtml);"
-      },
-      {
-        "file": "py_cmdi_hard_shlex_quote_safe.py",
-        "cwe": "CWE-78",
-        "rule_id": "KHOPESH-SAST-003",
-        "line": 8,
-        "snippet": "subprocess.run(f\"echo {shlex.quote(message)}\", shell=True, check=True)"
-      },
-      {
-        "file": "py_sqli_hard_sanitizer_safe.py",
-        "cwe": "CWE-89",
-        "rule_id": "KHOPESH-SAST-006",
-        "line": 12,
-        "snippet": "cur.execute(f\"SELECT id, username FROM users ORDER BY {sort_col}\")"
-      }
-    ]
-  },
-  "khopesh_python": {
-    "tool": "Khopesh (Python)",
-    "files_evaluated": 48,
-    "overall": {
-      "tp": 24,
-      "fp": 2,
-      "fn": 7,
-      "precision": 0.9231,
-      "recall": 0.7742,
-      "f1": 0.8421
-    },
-    "per_cwe": {
-      "CWE-295": {
-        "tp": 2,
-        "fp": 0,
-        "fn": 0,
-        "precision": 1.0,
-        "recall": 1.0,
-        "f1": 1.0
-      },
-      "CWE-327": {
-        "tp": 2,
-        "fp": 0,
-        "fn": 0,
-        "precision": 1.0,
-        "recall": 1.0,
-        "f1": 1.0
-      },
-      "CWE-330": {
-        "tp": 0,
-        "fp": 0,
-        "fn": 2,
-        "precision": 0.0,
-        "recall": 0.0,
-        "f1": 0.0
-      },
-      "CWE-377": {
-        "tp": 1,
-        "fp": 0,
-        "fn": 0,
-        "precision": 1.0,
-        "recall": 1.0,
-        "f1": 1.0
-      },
-      "CWE-489": {
-        "tp": 1,
-        "fp": 0,
-        "fn": 0,
-        "precision": 1.0,
-        "recall": 1.0,
-        "f1": 1.0
-      },
-      "CWE-502": {
-        "tp": 3,
-        "fp": 0,
-        "fn": 0,
-        "precision": 1.0,
-        "recall": 1.0,
-        "f1": 1.0
-      },
-      "CWE-78": {
-        "tp": 5,
-        "fp": 1,
-        "fn": 1,
-        "precision": 0.8333,
-        "recall": 0.8333,
-        "f1": 0.8333
-      },
-      "CWE-798": {
-        "tp": 3,
-        "fp": 0,
-        "fn": 1,
-        "precision": 1.0,
-        "recall": 0.75,
-        "f1": 0.8571
-      },
-      "CWE-89": {
-        "tp": 5,
-        "fp": 1,
-        "fn": 2,
-        "precision": 0.8333,
-        "recall": 0.7143,
-        "f1": 0.7692
-      },
-      "CWE-95": {
-        "tp": 2,
-        "fp": 0,
-        "fn": 1,
-        "precision": 1.0,
-        "recall": 0.6667,
-        "f1": 0.8
-      }
-    },
-    "misses": [
-      {
-        "file": "py_cmdi_hard_aliased_import.py",
-        "expected_cwe": "CWE-78",
-        "missed_count": 1
-      },
-      {
-        "file": "py_eval_hard_builtin_alias.py",
-        "expected_cwe": "CWE-95",
-        "missed_count": 1
-      },
-      {
-        "file": "py_random_reset_code_insecure.py",
-        "expected_cwe": "CWE-330",
-        "missed_count": 1
-      },
-      {
-        "file": "py_random_token_insecure.py",
-        "expected_cwe": "CWE-330",
-        "missed_count": 1
-      },
-      {
-        "file": "py_secret_hard_split_concat.py",
-        "expected_cwe": "CWE-798",
-        "missed_count": 1
-      },
-      {
-        "file": "py_sqli_hard_dict_taint.py",
-        "expected_cwe": "CWE-89",
-        "missed_count": 1
-      },
-      {
-        "file": "py_sqli_hard_interprocedural.py",
-        "expected_cwe": "CWE-89",
-        "missed_count": 1
-      }
-    ],
-    "false_positives": [
-      {
-        "file": "py_cmdi_hard_shlex_quote_safe.py",
-        "cwe": "CWE-78",
-        "rule_id": "KHOPESH-SAST-003",
-        "line": 8,
-        "snippet": "subprocess.run(f\"echo {shlex.quote(message)}\", shell=True, check=True)"
-      },
-      {
-        "file": "py_sqli_hard_sanitizer_safe.py",
-        "cwe": "CWE-89",
-        "rule_id": "KHOPESH-SAST-006",
-        "line": 12,
-        "snippet": "cur.execute(f\"SELECT id, username FROM users ORDER BY {sort_col}\")"
-      }
-    ]
+    "false_positives": []
   },
   "bandit_python": {
     "tool": "Bandit (Python)",

@@ -5,10 +5,10 @@ commit named in the table, run with `--offline` so the bundled advisory database
 
 | Repository | Commit | Files | Findings | Critical | High | Medium | Low | Scan time |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [psf/requests](https://github.com/psf/requests) | `411597aec6` | 61 | 4 | 0 | 0 | 0 | 4 | 0.17s |
-| [pallets/flask](https://github.com/pallets/flask) | `49943b5a94` | 46 | 10 | 1 | 3 | 4 | 2 | 0.18s |
-| [pallets/jinja](https://github.com/pallets/jinja) | `b09c8735ac` | 46 | 17 | 6 | 2 | 8 | 1 | 0.23s |
-| [OWASP/NodeGoat](https://github.com/OWASP/NodeGoat) | `c5cb68a708` | 71 | 74 | 20 | 31 | 12 | 11 | 0.20s |
+| [psf/requests](https://github.com/psf/requests) | `0829e2000f` | 61 | 4 | 0 | 0 | 0 | 4 | 0.18s |
+| [pallets/flask](https://github.com/pallets/flask) | `49943b5a94` | 46 | 7 | 1 | 3 | 1 | 2 | 0.25s |
+| [pallets/jinja](https://github.com/pallets/jinja) | `b09c8735ac` | 46 | 12 | 2 | 2 | 7 | 1 | 0.44s |
+| [OWASP/NodeGoat](https://github.com/OWASP/NodeGoat) | `c5cb68a708` | 71 | 74 | 20 | 31 | 12 | 11 | 0.11s |
 
 ## Dependency advisories (SCA)
 
@@ -17,39 +17,26 @@ commit named in the table, run with `--offline` so the bundled advisory database
 | psf/requests | 4 | 18 | 18 | 0 | 0 |
 | pallets/flask | 7 | 54 | 54 | 0 | 0 |
 | pallets/jinja | 9 | 54 | 54 | 0 | 0 |
-| OWASP/NodeGoat | 63 | 247 | 236 | 0 | 0 |
+| OWASP/NodeGoat | 63 | 247 | 247 | 0 | 0 |
 
 ## Code, CI and config rules (manual review)
 
 | Repository | Findings | True positive | False positive | Precision |
 | --- | ---: | ---: | ---: | ---: |
 | psf/requests | 0 | 0 | 0 | n/a |
-| pallets/flask | 3 | 0 | 3 | 0% |
-| pallets/jinja | 8 | 3 | 5 | 38% |
+| pallets/flask | 0 | 0 | 0 | n/a |
+| pallets/jinja | 3 | 3 | 0 | 100% |
 | OWASP/NodeGoat | 11 | 11 | 0 | 100% |
 
 ### Per-finding verdicts
-
-#### pallets/flask
-
-| Verdict | Rule | Location | Why |
-| --- | --- | --- | --- |
-| false positive | `KHOPESH-SAST-001` | `src/flask/cli.py:1022` | eval(compile(...)) runs the developer's own PYTHONSTARTUP file, exactly like the Python REPL. No request or template data reaches it. |
-| false positive | `KHOPESH-SAST-001` | `src/flask/config.py:209` | exec of a config .py file that the developer explicitly points Flask at (Config.from_pyfile). Documented behaviour, operator-controlled path. |
-| false positive | `KHOPESH-SAST-007` | `src/flask/sessions.py:281` | Default HMAC digest for signed session cookies. HMAC-SHA1 is not collision-sensitive, and Flask documents overriding it on FIPS builds. |
 
 #### pallets/jinja
 
 | Verdict | Rule | Location | Why |
 | --- | --- | --- | --- |
-| false positive | `KHOPESH-SAST-004` | `src/jinja2/bccache.py:71` | pickle.load reads Jinja's own bytecode cache file from the app's cache directory. The trust boundary is that directory, which Jinja documents. |
-| false positive | `KHOPESH-SAST-004` | `src/jinja2/bccache.py:77` | marshal.load from the same cache file, containing only the compiled code object. |
-| false positive | `KHOPESH-SAST-001` | `src/jinja2/debug.py:126` | exec of a code object that is already in memory, used to rewrite a traceback frame. No source text is compiled from input. |
-| false positive | `KHOPESH-SAST-001` | `src/jinja2/environment.py:1225` | exec of compiled template code (Template.from_code). Compiling templates to Python is how Jinja works. |
 | true positive | `KHOPESH-GHA-004` | `.github/workflows/pre-commit.yaml:1` | No permissions block, so the workflow inherits the repository default token scope. |
 | true positive | `KHOPESH-GHA-004` | `.github/workflows/publish.yaml:1` | No permissions block on the workflow that publishes the package. |
 | true positive | `KHOPESH-GHA-004` | `.github/workflows/tests.yaml:1` | No permissions block; a test workflow only needs contents: read. |
-| false positive | `KHOPESH-SAST-007` | `src/jinja2/loaders.py:653` | sha1 used to build a cache-key filename, not for signatures, passwords or integrity checks. |
 
 #### OWASP/NodeGoat
 

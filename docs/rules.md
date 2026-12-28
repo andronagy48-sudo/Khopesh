@@ -13,20 +13,27 @@ listed in the report but excluded from the score and from `--fail-on`.
 
 ---
 
-## SAST — Python (AST)
+## SAST — Python (AST + data-flow)
+
+Rules 001–006, 011 and 012 are taint rules: they fire only when data from a source
+reaches the sink, and every finding carries the path in `dataflow`. Sources, sinks,
+sanitisers, taint levels and the exact coverage boundaries are in
+[taint.md](taint.md).
 
 | Rule | Severity | CWE | Title |
 | --- | --- | --- | --- |
-| KHOPESH-SAST-001 | CRITICAL | CWE-95 | Dangerous dynamic code execution via `eval()` / `exec()` on non-constant input. Downgraded to MEDIUM / low confidence when the argument is `compile(...)`, the documented config-loading pattern |
-| KHOPESH-SAST-002 | HIGH | CWE-78 | OS command injection sink via dynamic `os.system()` / `os.popen()` |
-| KHOPESH-SAST-003 | HIGH | CWE-78 | `subprocess` invoked with `shell=True` and a dynamic command |
-| KHOPESH-SAST-004 | CRITICAL | CWE-502 | Unsafe deserialisation via `pickle.loads()` on non-constant data |
-| KHOPESH-SAST-005 | HIGH | CWE-502 | Unsafe YAML deserialisation without `SafeLoader` |
-| KHOPESH-SAST-006 | CRITICAL | CWE-89 | SQL injection via a dynamically built query string |
-| KHOPESH-SAST-007 | MEDIUM | CWE-327 | Weak cryptographic hash (MD5/SHA1) in a security context |
+| KHOPESH-SAST-001 | CRITICAL | CWE-95 | `eval()` / `exec()` on a string that external data reaches. Not reported when the argument is a compiled code object (`exec(compile(...))`) |
+| KHOPESH-SAST-002 | HIGH | CWE-78 | OS command injection: tainted data reaches `os.system()` / `os.popen()` / `os.spawn*()` |
+| KHOPESH-SAST-003 | HIGH | CWE-78 | `subprocess` with `shell=True` and a tainted command |
+| KHOPESH-SAST-004 | CRITICAL | CWE-502 | Unsafe deserialisation: tainted data reaches `pickle` / `marshal` / `dill` |
+| KHOPESH-SAST-005 | HIGH | CWE-502 | Unsafe YAML deserialisation without `SafeLoader`, on a tainted document |
+| KHOPESH-SAST-006 | CRITICAL | CWE-89 | SQL injection: the query string passed to `.execute()` is built from external data |
+| KHOPESH-SAST-007 | MEDIUM | CWE-327 | Weak cryptographic hash (MD5/SHA1) whose surrounding names say it protects a secret |
 | KHOPESH-SAST-008 | HIGH | CWE-295 | TLS certificate verification disabled (`verify=False`) |
 | KHOPESH-SAST-009 | HIGH | CWE-489 | Application server started with `debug=True` |
 | KHOPESH-SAST-010 | MEDIUM | CWE-377 | Insecure temporary file creation via `mktemp()` |
+| KHOPESH-SAST-011 | HIGH | CWE-22 | Path traversal: a request-level path reaches `open()` / `os.remove()` / `shutil.rmtree()` |
+| KHOPESH-SAST-012 | HIGH | CWE-1336 | Template injection: request data reaches `render_template_string()` / `Template()` |
 
 ## SAST — JavaScript / TypeScript (patterns)
 

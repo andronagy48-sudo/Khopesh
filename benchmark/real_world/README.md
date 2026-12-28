@@ -50,6 +50,8 @@ python benchmark/real_world/verify_sca.py --repo /path/to/checkout --report /pat
 hand. The verdict and the reason for it are in `review_labels.json`, and the generated
 `results.md` prints them one per row. "False positive" here means the rule fired on a
 construct that is safe or intentional in that context, not that the rule is useless.
+Verdicts for findings that a later version stopped reporting are kept under
+`resolved_findings` so the record of what was wrong survives.
 
 ## Results
 
@@ -57,9 +59,14 @@ See [`results.md`](results.md) for the tables and the per-finding verdicts. The 
 
 - Dependency advisories: 373 advisory/version pairs across the four repositories, all
   confirmed against the bundled database, none invented and none missed.
-- Code and CI rules: 22 findings, 14 true positives and 8 false positives. All eight false
-  positives are SAST rules firing on a library's own intentional use of `exec`, `pickle` or
-  `sha1` (Flask and Jinja), which is the scanner's main precision weakness on framework code.
+- Code and CI rules: 14 findings, 14 true positives, 0 false positives.
+
+The previous run of this benchmark published 22 code findings with 8 false positives, all
+of them SAST rules firing on a library's own intentional `exec`, `pickle` or `sha1` in
+Flask and Jinja. Those eight are the acceptance test for the 1.4.0 taint engine: it reports
+a dangerous call only when a data-flow path reaches it, so all eight are gone while every
+true positive on `examples/vulnerable-app` and NodeGoat is unchanged.
+[docs/taint.md](../../docs/taint.md) lists each of the eight and why it was wrong.
 
 ## Caveats
 

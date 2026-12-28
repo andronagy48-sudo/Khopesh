@@ -1,0 +1,208 @@
+# Taint analysis (data-flow SAST)
+
+`khopesh scan` answers a different question than a pattern matcher does. A pattern
+rule asks *is there an `eval()` here?*; the taint engine asks *does data the program
+does not control reach this `eval()`, and how did it get there?* Only the second
+question is reported, and every finding carries the path that answers it.
+
+The engine is `khopesh/engines/taint.py`. It is Python-only: JavaScript and
+TypeScript are still matched with the regular expressions in
+`khopesh/engines/sast_engine.py`.
+
+```text
+[CRITICAL] KHOPESH-SAST-006 [CWE-89] SQL injection via a tainted query string
+           at app.py:15
+           | return conn.execute(query).fetchall()
+           Data flow: parameter `username` of `find_user()` (app.py:12) -> conn.execute() argument (app.py:15)
+```
+
+## Taint levels
+
+| Level | Meaning | Reported |
+| --- | --- | --- |
+| `STRONG` | Request data, network responses, stdin: an attacker chooses the value. | always |
+| `MEDIUM` | A parameter of a function with no caller in the scan, `sys.argv`, or a global that is never assigned in the module. Untrusted in the general case, unknown in this one. | always |
+| `WEAK` | Local file contents, environment variables, stream objects. Configuration the operator controls. | only with `--taint-weak-sources` |
+| `CLEAN` | Literals, sanitised values, results of functions that are not known sources. | never |
+
+Every sink declares the lowest level that makes it a finding, so a library that takes
+a file path as a parameter is not reported for opening it, while
+`open(request.args["path"])` is.
+
+## Sources
+
+| Source | Level |
+| --- | --- |
+| `request.args`, `.form`, `.values`, `.json`, `.data`, `.cookies`, `.headers`, `.files`, `.stream`, `.query_string`, `.get_json()`, `.get_data()` (Flask) | STRONG |
+| `request.GET`, `.POST`, `.body`, `.META`, `.FILES`, `.COOKIES` (Django) | STRONG |
+| `request.query_params`, `.path_params` (Starlette/FastAPI) | STRONG |
+| `input()`, `raw_input()`, `sys.stdin` | STRONG |
+| `requests.*`, `httpx.*`, `aiohttp.*`, `urllib.request.*`, `http.client.*`, `socket.recv()` | STRONG |
+| `sys.argv` | MEDIUM |
+| A parameter with no caller in the scan | MEDIUM |
+| A global name that is neither assigned in its module nor imported | MEDIUM |
+| `os.environ`, `os.getenv()` | WEAK |
+| `open(...)`, `io.BytesIO`, `io.StringIO`, `tempfile.*`, `.read()`, `.read_text()`, `json.load()` | WEAK |
+
+An import is expanded before matching, so `from flask import request` and
+`from os import system as run_shell` resolve to the same names as the dotted form.
+
+## Sinks
+
+| Rule | Sink | Argument | Minimum level |
+| --- | --- | --- | --- |
+| `KHOPESH-SAST-001` | `eval`, `exec` | first | MEDIUM |
+| `KHOPESH-SAST-002` | `os.system`, `os.popen`, `os.spawn*`, `commands.getoutput` | first | MEDIUM |
+| `KHOPESH-SAST-003` | `subprocess.run/call/check_call/check_output/Popen` with `shell=True` | command | MEDIUM |
+| `KHOPESH-SAST-004` | `pickle.load(s)`, `marshal.load(s)`, `dill.load(s)`, `shelve.open` | payload | MEDIUM |
+| `KHOPESH-SAST-005` | `yaml.load`, `yaml.load_all` without `SafeLoader` | document | MEDIUM |
+| `KHOPESH-SAST-006` | `cursor.execute/executemany/executescript/raw` | query | MEDIUM |
+| `KHOPESH-SAST-011` | `open`, `os.remove/unlink/rmdir`, `shutil.rmtree` | path | STRONG |
+| `KHOPESH-SAST-012` | `render_template_string`, `Template`, `Environment.from_string` | template | STRONG |
+
+`execute(sql, params)` with a literal statement is parameterised and is not a finding.
+`subprocess` without `shell=True` is not a finding. `yaml.load(..., Loader=SafeLoader)`
+is not a finding.
+
+## Sanitisers
+
+Passing a value through one of these makes it `CLEAN`:
+
+- numeric or structural casts: `int()`, `float()`, `bool()`, `len()`, `uuid.UUID()`,
+  `ipaddress.ip_address()`, `socket.inet_aton()`, `ast.literal_eval()`
+- output encoders: `shlex.quote()`, `html.escape()`, `markupsafe.escape()`,
+  `bleach.clean()`, `urllib.parse.quote()`, `json.dumps()`,
+  `werkzeug.utils.secure_filename()`
+- path basename: `os.path.basename()`, `pathlib.Path.name`
+- an allow-list guard: `if value not in ALLOWED: raise ...` (the name is clean after
+  the `if` when the body exits, and inside the body when the test is `value in ALLOWED`)
+- parameterised queries: `execute("... ?", (value,))`
+
+## The path
+
+Every taint finding carries `dataflow`, an ordered list of steps. In JSON:
+
+```json
+"dataflow": [
+  {"kind": "source", "file": "app.py", "line": 12, "label": "parameter `username` of `find_user()`"},
+  {"kind": "call",   "file": "app.py", "line": 20, "label": "argument `name` of `_archive_cmd()`"},
+  {"kind": "return", "file": "app.py", "line": 20, "label": "return value of `_archive_cmd()`"},
+  {"kind": "sink",   "file": "app.py", "line": 21, "label": "os.system() argument"}
+]
+```
+
+The same path is printed under the finding in the terminal and Markdown reports, shown
+in the HTML dashboard, and exported to SARIF as a `codeFlow` so GitHub code scanning
+draws it on the diff. `confidence` is `HIGH` when the path starts at a `STRONG`
+source and `MEDIUM` when it starts at a function parameter or an unknown global.
+
+## How it works
+
+1. **Index.** Every `.py` file in the scan is parsed once. Imports, functions, methods
+   and classes are collected into one `ProjectIndex`, and every call is resolved to
+   the function it refers to (by module, class, or the parameter's annotation type),
+   which builds the call graph.
+2. **Entry points.** Analysis starts at functions nothing in the project calls, with
+   every parameter at `MEDIUM`. Functions that do have callers are analysed from
+   those call sites instead, with the taint the caller actually passes. A function
+   left unvisited (a recursion cycle with no outside caller) is analysed as an entry
+   point too.
+3. **Frames.** Each function is walked statement by statement with an environment
+   mapping every variable to a `Taint`. Assignments, augmented assignments, `if`/`else`
+   merges, loops, `with`, `try` and `match` are handled; a call to a local function
+   passes the argument taints into it and takes its return taint back.
+4. **Sinks.** A call that matches the sink table is checked against the taint of the
+   sensitive argument. If the level is high enough and the sink's extra conditions
+   hold (`shell=True`, no `SafeLoader`, ...) a finding is recorded, once per
+   `(rule, file, line)` no matter how many callers reach it.
+5. **Report.** Findings are attributed to the file the sink is in, even when the
+   source is in another file.
+
+Recursion is guarded (a function already on the stack returns its argument taint
+instead of descending again), and the whole run stops descending after 20,000
+function analyses.
+
+## What is not covered
+
+These are the boundaries, not a roadmap. They are the cases where the engine stays
+silent even though a human might not.
+
+- **Python only.** JavaScript/TypeScript, Go, Java and everything else are still
+  pattern rules with no data-flow. A tainted `eval()` in a `.js` file is reported
+  because the pattern is dangerous, not because a path was found.
+- **Compiled code objects are not string-injection sinks.** `exec(compile(src, ...))`
+  is not reported, even when `src` is tainted: the payload was already compiled, and
+  the pattern is how Flask loads a config file, Gunicorn loads its config, and Jinja
+  runs a compiled template. This is why Flask's `Config.from_pyfile` and Jinja's
+  `Template.from_code` are silent. The trade-off is a miss on
+  `exec(compile(request.args["code"], "<x>", "exec"))`.
+- **File contents, environment variables and stream objects are weak sources.** They
+  are reported only with `--taint-weak-sources`, because in every real repository we
+  measured they are configuration the operator controls (`PYTHONSTARTUP`, a bytecode
+  cache file, a template directory). A tool that treats them as attacker input
+  reports every library that loads a config file.
+- **No field- or attribute-sensitive analysis.** `self.command` and `obj.data` are
+  tracked as one value per variable; a class attribute assigned from a request is not
+  tainted when it is read back through `self`. Attributes of a tainted object keep the
+  taint, so `request.args.get("x").strip()` stays tainted.
+- **Containers are summarised.** A list, tuple or dict holds the highest taint of its
+  elements, and `d[key]` returns that. There is no per-key precision, so a dict with
+  one tainted entry taints every read from it.
+- **No path sensitivity beyond allow-list guards.** `if len(x) > 10: ...` does not
+  sanitise `x`; only the guards listed above do. Loops are analysed once, not unrolled.
+- **Unknown calls return clean data.** `pickle.loads(third_party.fetch(url))` is not
+  reported unless `third_party.fetch` is a known source prefix or a function in the
+  scan. The known prefixes are listed under Sources; adding another library is one
+  line in `SOURCES`.
+- **No `*args`/`**kwargs` mapping.** Arguments are mapped to parameters by position and
+  by keyword name; a call that splats `*args` does not taint the remaining parameters.
+- **Projects above 400 Python modules are analysed file by file.** Callers in other
+  files are then unknown, which costs precision on cross-file paths (it does not
+  invent findings).
+- **The weak-hash rule (`KHOPESH-SAST-007`) is name-based.** MD5/SHA-1 is reported when
+  the surrounding names say it protects a secret (`password`, `token`, `sign`,
+  `auth`, ...) and not when they say cache key, ETag or filename. A password hash in a
+  function called `f()` with an argument called `x` is missed.
+- **No framework route modelling.** A Flask view's parameters come from the URL, but
+  the engine does not know that: they are `MEDIUM` like any other uncalled function's
+  parameters. Values read from `request.*` inside the view are `STRONG`.
+
+## Measured effect
+
+The four public repositories in `benchmark/real_world/` are the acceptance test. Before
+the engine, the SAST rules produced eight false positives on Flask and Jinja, all of
+them a dangerous call with no path to it:
+
+| Repository | Location | Call | Why it was wrong |
+| --- | --- | --- | --- |
+| flask | `src/flask/cli.py:1022` | `eval(compile(...))` | runs the developer's own `PYTHONSTARTUP` file |
+| flask | `src/flask/config.py:209` | `exec(compile(...))` | executes a config file the developer points Flask at |
+| flask | `src/flask/sessions.py:281` | `hashlib.sha1` | HMAC digest for signed cookies, not a password hash |
+| jinja | `src/jinja2/bccache.py:71` | `pickle.load` | reads Jinja's own bytecode cache file |
+| jinja | `src/jinja2/bccache.py:77` | `marshal.load` | same cache file |
+| jinja | `src/jinja2/debug.py:126` | `exec` | executes a code object already in memory |
+| jinja | `src/jinja2/environment.py:1225` | `exec` | executes a compiled template |
+| jinja | `src/jinja2/loaders.py:653` | `sha1` | builds a cache-key filename |
+
+All eight are gone, and the true positives on `examples/vulnerable-app` and
+`OWASP/NodeGoat` are unchanged. On the in-house corpus
+(`benchmark/run_sast_benchmark.py`) precision went from 91.2% to 97.2% and recall from
+81.6% to 92.1%, because the inter-procedural cases the old rules guessed at are now
+followed properly.
+
+Run it yourself:
+
+```bash
+khopesh scan . --json report.json     # every taint finding has a "dataflow" list
+khopesh scan . --taint-weak-sources   # also report config-file / env-var paths
+python benchmark/run_real_world_benchmark.py --repo pallets/flask --repo pallets/jinja \
+  --markdown /tmp/results.md
+```
+
+## Extending it
+
+A new source is one line in `SOURCES` (name, level, label). A new sink is one entry in
+`SINKS` (rule id, names, argument, minimum level, CWE). A new sanitiser is one name in
+`SANITIZERS`. `tests/test_taint.py` has a case for each behaviour, including the Flask
+and Jinja patterns above, so a change that re-introduces one of those false positives
+fails the suite.

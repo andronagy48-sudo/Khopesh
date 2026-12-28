@@ -44,10 +44,15 @@ def to_sarif_json(report: ScanReport) -> str:
             if f.epss_percentile is not None:
                 res_props["epss_percentile"] = f.epss_percentile
 
+        flow_text = ""
+        if f.dataflow:
+            flow_text = " Data flow: " + " -> ".join(
+                f"{step.get('label', '')} ({step.get('file', '')}:{step.get('line', '')})" for step in f.dataflow
+            )
         result_obj: dict[str, Any] = {
             "ruleId": f.rule_id,
             "level": "note" if f.policy else f.severity.sarif_level,
-            "message": {"text": f"{f.title}. {f.description} Fix: {f.remediation}"},
+            "message": {"text": f"{f.title}. {f.description} Fix: {f.remediation}{flow_text}"},
             "locations": [
                 {
                     "physicalLocation": {
@@ -57,6 +62,28 @@ def to_sarif_json(report: ScanReport) -> str:
                 }
             ],
         }
+        if f.dataflow:
+            result_obj["codeFlows"] = [
+                {
+                    "threadFlows": [
+                        {
+                            "locations": [
+                                {
+                                    "location": {
+                                        "physicalLocation": {
+                                            "artifactLocation": {"uri": str(step.get("file", ""))},
+                                            "region": {"startLine": max(1, int(str(step.get("line", 1))))},
+                                        },
+                                        "message": {"text": str(step.get("label", ""))},
+                                    }
+                                }
+                                for step in f.dataflow
+                            ]
+                        }
+                    ]
+                }
+            ]
+            res_props = {**res_props, "dataflow": f.dataflow}
         if res_props:
             result_obj["properties"] = res_props
         results.append(result_obj)

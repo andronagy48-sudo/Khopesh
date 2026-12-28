@@ -1,4 +1,9 @@
-"""Static Application Security Testing (SAST) engine with AST variable/taint tracking & JS/TS lexer."""
+"""SAST engine: the non-data-flow Python rules, the taint entry point, and the JS/TS lexer.
+
+Python data-flow sinks live in :mod:`khopesh.engines.taint`; this module keeps the
+rules that need no path (weak hashes, TLS verification, debug mode, mktemp) and the
+regular-expression rules for JavaScript/TypeScript.
+"""
 
 from __future__ import annotations
 
@@ -7,12 +12,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from khopesh.engines.taint import ProjectIndex, analyze_file
 from khopesh.models import EngineCategory, Finding, Severity
-
-SQL_KEYWORDS_RE = re.compile(
-    r"\b(SELECT\s+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b",
-    re.IGNORECASE | re.DOTALL,
-)
 
 NON_SECURITY_HASH_HINTS = (
     "cache", "etag", "checksum", "fingerprint", "avatar", "gravatar",
@@ -92,14 +93,6 @@ def _is_compile_time_constant(node: ast.AST, scope: _ScopeState, depth: int = 0)
             return _is_compile_time_constant(scope.var_exprs[node.id], scope, depth + 1)
         return False
     return False
-
-
-def _is_dynamic_sql_expr(node: ast.AST, scope: _ScopeState) -> bool:
-    """Detect dynamic/interpolated SQL queries, including queries built in variables (`q = f'...'; execute(q)`)."""
-    if _is_compile_time_constant(node, scope):
-        return False
-    sql_text = _extract_static_text(node, scope)
-    return bool(SQL_KEYWORDS_RE.search(sql_text))
 
 
 class _PythonASTVisitor(ast.NodeVisitor):
@@ -211,12 +204,18 @@ class _PythonASTVisitor(ast.NodeVisitor):
             if not _is_compile_time_constant(node.value, self.scope):
                 self.scope.var_is_dynamic[var] = True
 
-    def _is_non_security_hash_context(self, node: ast.Call) -> bool:
+    def _is_security_hash_context(self, node: ast.Call) -> bool:
+        """Only flag MD5/SHA-1 when the surrounding names say it protects a secret.
+
+        A hash is a finding when it is used for passwords, tokens, signatures or
+        integrity, and not when it builds a cache key, an ETag or a filename. The
+        evidence is the names around the call: the enclosing function, the variable
+        being assigned, and the arguments. `usedforsecurity=False` always wins.
+        """
         for kw in node.keywords:
             if kw.arg == "usedforsecurity" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
-                return True
+                return False
 
-        # Gather contextual identifiers (LHS target, enclosing function name, argument variable names)
         ctx_tokens: list[str] = [self.scope.func_name.lower(), *(n.lower() for n in self._current_lhs_names)]
         for arg in node.args:
             for sub in ast.walk(arg):
@@ -226,143 +225,39 @@ class _PythonASTVisitor(ast.NodeVisitor):
                     ctx_tokens.append(sub.attr.lower())
 
         joined = " ".join(ctx_tokens)
-        if any(sec in joined for sec in SECURITY_HASH_HINTS):
+        if any(hint in joined for hint in NON_SECURITY_HASH_HINTS) and not any(
+            sec in joined for sec in SECURITY_HASH_HINTS
+        ):
             return False
-        return any(hint in joined for hint in NON_SECURITY_HASH_HINTS)
+        return any(sec in joined for sec in SECURITY_HASH_HINTS)
 
     def visit_Call(self, node: ast.Call) -> None:
         name = _dotted_name(node.func)
 
-        # 1. Dynamic code execution: eval / exec
-        if name in ("eval", "exec"):
-            if node.args and not _is_compile_time_constant(node.args[0], self.scope):
-                first_arg = node.args[0]
-                runs_compiled_file = isinstance(first_arg, ast.Call) and _dotted_name(first_arg.func) in (
-                    "compile",
-                    "builtins.compile",
-                )
-                if runs_compiled_file:
-                    # `exec(compile(open(path).read(), path, "exec"))` is the standard way to
-                    # run a Python config/startup file (Flask's `Config.from_pyfile`,
-                    # Gunicorn configs, IPython profiles). That is code execution by design,
-                    # so it is reported at MEDIUM/LOW confidence instead of CRITICAL: it only
-                    # becomes an RCE if the path is attacker controlled.
-                    self._add(
-                        "KHOPESH-SAST-001",
-                        f"{name}() runs a compiled Python file (config-loading pattern)",
-                        Severity.MEDIUM,
-                        node,
-                        (
-                            f"`{name}(compile(...))` executes Python source read from a file. This is the documented "
-                            "way to load a config/startup script, so it is only exploitable when the file path or its "
-                            "contents come from an untrusted source."
-                        ),
-                        "Keep config files outside attacker-writable paths, and prefer a data-only format "
-                        "(TOML/YAML/JSON) when the values do not need to be Python code.",
-                        "CWE-95",
-                        "A03:2021-Injection",
-                        confidence="LOW",
-                    )
-                else:
-                    self._add(
-                        "KHOPESH-SAST-001",
-                        f"Dangerous dynamic code execution via {name}()",
-                        Severity.CRITICAL,
-                        node,
-                        f"Calling `{name}()` on non-constant input enables arbitrary Python code execution.",
-                        "Replace `eval()` with `ast.literal_eval()` for safe data parsing or explicit dispatch tables.",
-                        "CWE-95",
-                        "A03:2021-Injection",
-                    )
+        # Data-flow sinks are not handled here. `eval`/`exec`, `os.system`,
+        # `subprocess(..., shell=True)`, `pickle`/`marshal`, `yaml.load`, SQL
+        # `.execute()` and `open()` on a tainted path are reported by
+        # `khopesh.engines.taint`, which only fires when a source actually reaches
+        # the sink and attaches the path that got there. Keeping a second, pattern
+        # based copy of those rules here is what produced the false positives on
+        # Flask and Jinja (every `exec(compile(...))` and `pickle.load(cache_file)`),
+        # so the rules below are only the ones that need no data-flow.
 
-        # 2. OS command injection: os.system / os.popen / subprocess(..., shell=True) — ONLY when command is non-constant!
-        elif name in ("os.system", "os.popen"):
-            if node.args and not _is_compile_time_constant(node.args[0], self.scope):
-                self._add(
-                    "KHOPESH-SAST-002",
-                    f"OS command injection sink via dynamic {name}()",
-                    Severity.HIGH,
-                    node,
-                    f"`{name}()` invokes a system shell with a dynamic/variable command string.",
-                    "Use `subprocess.run([cmd, arg1, ...], shell=False, check=True)` with an argument list.",
-                    "CWE-78",
-                    "A03:2021-Injection",
-                )
-        elif name.startswith("subprocess.") or name in ("Popen", "run", "call", "check_output", "check_call"):
-            shell_true = any(
-                kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True
-                for kw in node.keywords
-            )
-            cmd_arg = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "args"), None)
-            if shell_true and cmd_arg is not None and not _is_compile_time_constant(cmd_arg, self.scope):
-                self._add(
-                    "KHOPESH-SAST-003",
-                    "Subprocess invoked with shell=True and dynamic command",
-                    Severity.HIGH,
-                    node,
-                    "Running subprocess commands with `shell=True` and non-constant input risks shell metacharacter injection.",
-                    "Pass command arguments as a list and set `shell=False` (the default).",
-                    "CWE-78",
-                    "A03:2021-Injection",
-                )
-
-        # 3. Unsafe deserialization
-        elif name in ("pickle.load", "pickle.loads", "cPickle.loads", "marshal.load", "marshal.loads"):
+        # 1. Weak cryptographic hashes, when the context says the hash protects a secret.
+        if name in ("hashlib.md5", "hashlib.sha1", "md5", "sha1") and self._is_security_hash_context(node):
             self._add(
-                "KHOPESH-SAST-004",
-                f"Unsafe deserialization using {name}()",
-                Severity.CRITICAL,
+                "KHOPESH-SAST-007",
+                f"Weak cryptographic hash algorithm ({name})",
+                Severity.MEDIUM,
                 node,
-                f"`{name}()` can execute arbitrary code when deserializing untrusted byte streams.",
-                "Use safe data formats such as JSON (`json.loads`) or cryptographically verified payloads.",
-                "CWE-502",
-                "A08:2021-Software and Data Integrity Failures",
+                "MD5 and SHA-1 are collision-prone and unsuitable for password hashing or security signatures.",
+                "Use `hashlib.sha256()` for integrity, `argon2`/`bcrypt`/`scrypt` for passwords, "
+                "or pass `usedforsecurity=False` for cache keys.",
+                "CWE-327",
+                "A02:2021-Cryptographic Failures",
             )
-        elif name == "yaml.load":
-            has_safe_loader = any(
-                kw.arg == "Loader" and "Safe" in _dotted_name(kw.value) for kw in node.keywords
-            )
-            if not has_safe_loader:
-                self._add(
-                    "KHOPESH-SAST-005",
-                    "Unsafe YAML deserialization without SafeLoader",
-                    Severity.HIGH,
-                    node,
-                    "`yaml.load()` without `SafeLoader` allows arbitrary Python object instantiation.",
-                    "Use `yaml.safe_load(stream)` or pass `Loader=yaml.SafeLoader`.",
-                    "CWE-502",
-                    "A08:2021-Software and Data Integrity Failures",
-                )
 
-        # 4. SQL Injection (direct OR via variable assignment / augmentation!)
-        elif isinstance(node.func, ast.Attribute) and node.func.attr in ("execute", "executemany", "raw", "executescript"):
-            if node.args and _is_dynamic_sql_expr(node.args[0], self.scope):
-                self._add(
-                    "KHOPESH-SAST-006",
-                    "Potential SQL Injection via dynamic query string",
-                    Severity.CRITICAL,
-                    node,
-                    "SQL query passed to `.execute()` is constructed dynamically via interpolation or concatenation.",
-                    "Use parameterized queries (`cursor.execute('SELECT * FROM users WHERE id = ?', (user_id,))`).",
-                    "CWE-89",
-                    "A03:2021-Injection",
-                )
-
-        # 5. Context-aware weak cryptographic hashes (ignores cache/etag/checksum keys & usedforsecurity=False)
-        elif name in ("hashlib.md5", "hashlib.sha1", "md5", "sha1"):
-            if not self._is_non_security_hash_context(node):
-                self._add(
-                    "KHOPESH-SAST-007",
-                    f"Weak cryptographic hash algorithm ({name})",
-                    Severity.MEDIUM,
-                    node,
-                    "MD5 and SHA-1 are collision-prone and unsuitable for password hashing or security signatures.",
-                    "Use `hashlib.sha256()` for integrity, `argon2`/`bcrypt`/`scrypt` for passwords, or pass `usedforsecurity=False` for cache keys.",
-                    "CWE-327",
-                    "A02:2021-Cryptographic Failures",
-                )
-
-        # 6. Disabled TLS certificate verification
+        # 2. Disabled TLS certificate verification.
         elif name == "ssl._create_unverified_context":
             self._add(
                 "KHOPESH-SAST-008",
@@ -388,7 +283,7 @@ class _PythonASTVisitor(ast.NodeVisitor):
                         "A02:2021-Cryptographic Failures",
                     )
 
-        # 7. Flask / Django debug=True in app.run(...)
+        # 3. Flask / Django debug=True in app.run(...)
         if isinstance(node.func, ast.Attribute) and node.func.attr == "run":
             for kw in node.keywords:
                 if kw.arg == "debug" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
@@ -403,7 +298,7 @@ class _PythonASTVisitor(ast.NodeVisitor):
                         "A05:2021-Security Misconfiguration",
                     )
 
-        # 8. Insecure tempfile.mktemp()
+        # 4. Insecure tempfile.mktemp()
         if name in ("tempfile.mktemp", "mktemp"):
             self._add(
                 "KHOPESH-SAST-010",
@@ -582,7 +477,11 @@ JS_TS_RULES: list[tuple[str, str, Severity, re.Pattern[str], str, str, str, str]
 ]
 
 
-def scan_file_sast(file_path: Path, rel_path: str) -> list[Finding]:
+def scan_file_sast(
+    file_path: Path,
+    rel_path: str,
+    project: ProjectIndex | None = None,
+) -> list[Finding]:
     suffix = file_path.suffix.lower()
     if suffix not in {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs"}:
         return []
@@ -601,7 +500,11 @@ def scan_file_sast(file_path: Path, rel_path: str) -> list[Finding]:
             return []
         visitor = _PythonASTVisitor(rel_path, lines)
         visitor.visit(tree)
-        return visitor.findings
+        if project is not None and project.covers(rel_path):
+            taint_findings = project.findings_for(rel_path)
+        else:
+            taint_findings = analyze_file(file_path, rel_path, content)
+        return visitor.findings + taint_findings
 
     sanitized_js = strip_js_comments_and_static_strings(content)
     sanitized_lines = sanitized_js.splitlines()

@@ -101,7 +101,13 @@ def test_test_and_example_dirs_are_skipped_by_default(tmp_path: Path) -> None:
     assert full_report.files_scanned > default_report.files_scanned
 
 
-def test_config_loading_exec_is_reported_below_critical(tmp_path: Path) -> None:
+def test_config_loading_exec_of_a_compiled_file_is_not_reported(tmp_path: Path) -> None:
+    """`exec(compile(f.read(), ...))` loads a config file the operator chose.
+
+    The data-flow engine reports `eval`/`exec` only when a string of external data
+    reaches it. Here the argument is a code object built from a local file, so there
+    is no string-to-code path to report (docs/taint.md, "Compiled code objects").
+    """
     cfg = tmp_path / "loader.py"
     cfg.write_text(
         "def load_config(path: str) -> None:\n"
@@ -110,10 +116,22 @@ def test_config_loading_exec_is_reported_below_critical(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     report = run_scan(cfg, offline=True)
+    assert [f for f in report.findings if f.rule_id == "KHOPESH-SAST-001"] == []
+
+
+def test_exec_of_a_request_string_is_reported_as_critical(tmp_path: Path) -> None:
+    cfg = tmp_path / "webhook.py"
+    cfg.write_text(
+        "from flask import request\n"
+        "def run() -> None:\n"
+        "    exec(request.args['code'])\n",
+        encoding="utf-8",
+    )
+    report = run_scan(cfg, offline=True)
     exec_findings = [f for f in report.findings if f.rule_id == "KHOPESH-SAST-001"]
     assert len(exec_findings) == 1
-    assert exec_findings[0].severity == Severity.MEDIUM
-    assert exec_findings[0].confidence == "LOW"
+    assert exec_findings[0].severity == Severity.CRITICAL
+    assert exec_findings[0].dataflow
 
 
 def test_lockfile_findings_point_at_the_package_block(tmp_path: Path) -> None:

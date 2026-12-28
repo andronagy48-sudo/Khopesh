@@ -1,15 +1,15 @@
 {
-  "tool_version": "khopesh 1.3.0",
+  "tool_version": "khopesh 1.4.0",
   "offline": true,
   "repos": [
     {
       "repo": "psf/requests",
       "url": "https://github.com/psf/requests",
-      "commit": "411597aec6a58dd07c89e27edfd3c092fc5a9cb8",
-      "tool_version": "khopesh 1.3.0",
+      "commit": "0829e2000fcdc6d2a9874b0d6810d597ae8aeae0",
+      "tool_version": "khopesh 1.4.0",
       "files_scanned": 61,
-      "runtime_seconds": 0.167,
-      "wall_seconds": 0.416,
+      "runtime_seconds": 0.178,
+      "wall_seconds": 0.459,
       "findings": 4,
       "by_severity": {
         "CRITICAL": 0,
@@ -39,15 +39,15 @@
       "repo": "pallets/flask",
       "url": "https://github.com/pallets/flask",
       "commit": "49943b5a94413a530761350f04e896f76e8d620e",
-      "tool_version": "khopesh 1.3.0",
+      "tool_version": "khopesh 1.4.0",
       "files_scanned": 46,
-      "runtime_seconds": 0.184,
-      "wall_seconds": 0.429,
-      "findings": 10,
+      "runtime_seconds": 0.249,
+      "wall_seconds": 0.55,
+      "findings": 7,
       "by_severity": {
         "CRITICAL": 1,
         "HIGH": 3,
-        "MEDIUM": 4,
+        "MEDIUM": 1,
         "LOW": 2,
         "INFO": 0
       },
@@ -61,48 +61,26 @@
         "note": "All from uv.lock, which pins the project's own development environment (certifi, urllib3, cryptography, filelock, werkzeug). The versions and ranges are correct; a library's users resolve their own versions from pyproject floors, so these findings describe the repo's CI environment rather than what ships."
       },
       "code_rules": {
-        "findings": 3,
+        "findings": 0,
         "tp": 0,
-        "fp": 3,
+        "fp": 0,
         "unreviewed": [],
-        "labels": [
-          {
-            "rule": "KHOPESH-SAST-001",
-            "file": "src/flask/cli.py",
-            "line": 1022,
-            "verdict": "fp",
-            "note": "eval(compile(...)) runs the developer's own PYTHONSTARTUP file, exactly like the Python REPL. No request or template data reaches it."
-          },
-          {
-            "rule": "KHOPESH-SAST-001",
-            "file": "src/flask/config.py",
-            "line": 209,
-            "verdict": "fp",
-            "note": "exec of a config .py file that the developer explicitly points Flask at (Config.from_pyfile). Documented behaviour, operator-controlled path."
-          },
-          {
-            "rule": "KHOPESH-SAST-007",
-            "file": "src/flask/sessions.py",
-            "line": 281,
-            "verdict": "fp",
-            "note": "Default HMAC digest for signed session cookies. HMAC-SHA1 is not collision-sensitive, and Flask documents overriding it on FIPS builds."
-          }
-        ]
+        "labels": []
       }
     },
     {
       "repo": "pallets/jinja",
       "url": "https://github.com/pallets/jinja",
       "commit": "b09c8735acaa4c2672efd24a254c417c161c0ded",
-      "tool_version": "khopesh 1.3.0",
+      "tool_version": "khopesh 1.4.0",
       "files_scanned": 46,
-      "runtime_seconds": 0.23,
-      "wall_seconds": 0.474,
-      "findings": 17,
+      "runtime_seconds": 0.442,
+      "wall_seconds": 0.692,
+      "findings": 12,
       "by_severity": {
-        "CRITICAL": 6,
+        "CRITICAL": 2,
         "HIGH": 2,
-        "MEDIUM": 8,
+        "MEDIUM": 7,
         "LOW": 1,
         "INFO": 0
       },
@@ -116,39 +94,11 @@
         "note": "All from uv.lock (the development environment): anyio, certifi, filelock, idna, pygments, pytest, requests, starlette, urllib3. Ranges verified; not shipped to library users."
       },
       "code_rules": {
-        "findings": 8,
+        "findings": 3,
         "tp": 3,
-        "fp": 5,
+        "fp": 0,
         "unreviewed": [],
         "labels": [
-          {
-            "rule": "KHOPESH-SAST-004",
-            "file": "src/jinja2/bccache.py",
-            "line": 71,
-            "verdict": "fp",
-            "note": "pickle.load reads Jinja's own bytecode cache file from the app's cache directory. The trust boundary is that directory, which Jinja documents."
-          },
-          {
-            "rule": "KHOPESH-SAST-004",
-            "file": "src/jinja2/bccache.py",
-            "line": 77,
-            "verdict": "fp",
-            "note": "marshal.load from the same cache file, containing only the compiled code object."
-          },
-          {
-            "rule": "KHOPESH-SAST-001",
-            "file": "src/jinja2/debug.py",
-            "line": 126,
-            "verdict": "fp",
-            "note": "exec of a code object that is already in memory, used to rewrite a traceback frame. No source text is compiled from input."
-          },
-          {
-            "rule": "KHOPESH-SAST-001",
-            "file": "src/jinja2/environment.py",
-            "line": 1225,
-            "verdict": "fp",
-            "note": "exec of compiled template code (Template.from_code). Compiling templates to Python is how Jinja works."
-          },
           {
             "rule": "KHOPESH-GHA-004",
             "file": ".github/workflows/pre-commit.yaml",
@@ -169,13 +119,6 @@
             "line": 1,
             "verdict": "tp",
             "note": "No permissions block; a test workflow only needs contents: read."
-          },
-          {
-            "rule": "KHOPESH-SAST-007",
-            "file": "src/jinja2/loaders.py",
-            "line": 653,
-            "verdict": "fp",
-            "note": "sha1 used to build a cache-key filename, not for signatures, passwords or integrity checks."
           }
         ]
       }
@@ -184,10 +127,10 @@
       "repo": "OWASP/NodeGoat",
       "url": "https://github.com/OWASP/NodeGoat",
       "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
-      "tool_version": "khopesh 1.3.0",
+      "tool_version": "khopesh 1.4.0",
       "files_scanned": 71,
-      "runtime_seconds": 0.196,
-      "wall_seconds": 0.442,
+      "runtime_seconds": 0.107,
+      "wall_seconds": 0.348,
       "findings": 74,
       "by_severity": {
         "CRITICAL": 20,
@@ -200,7 +143,7 @@
       "sca": {
         "findings": 63,
         "advisories": 247,
-        "tp": 236,
+        "tp": 247,
         "fp": 0,
         "fn": 0,
         "note": "A 2016-era Node app: 1479 pinned packages in package-lock.json, 63 vulnerable package versions (lodash, qs, tar, handlebars, minimist and friends) carrying 236 distinct advisories. Every advisory's range covers the pinned version."

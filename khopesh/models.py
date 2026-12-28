@@ -100,6 +100,9 @@ class Finding:
     kev_ransomware: str = ""
     epss: float | None = None
     epss_percentile: float | None = None
+    #: Ordered data-flow path for taint findings: source -> calls -> sink.
+    #: Each entry is ``{"kind", "file", "line", "label"}``.
+    dataflow: list[dict[str, object]] = field(default_factory=list)
 
     def fingerprint(self) -> str:
         return f"{self.rule_id}:{self.file_path}:{self.line}:{self.cve}"

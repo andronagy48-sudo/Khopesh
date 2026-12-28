@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from khopesh import __version__
-from khopesh.models import ScanReport
+from khopesh.models import Finding, ScanReport
 
 ANSI = {
     "RESET": "\033[0m",
@@ -18,6 +18,16 @@ ANSI = {
     "INFO": "\033[37m",
     "GREEN": "\033[92m",
 }
+
+
+def render_dataflow(finding: Finding) -> str:
+    """`request.args.get('host') (app.py:11) -> ping_host() (app.py:12)`."""
+    parts: list[str] = []
+    for step in finding.dataflow or []:
+        label = str(step.get("label", ""))
+        location = f"{step.get('file', '')}:{step.get('line', '')}"
+        parts.append(f"{label} ({location})")
+    return " -> ".join(parts)
 
 
 def to_json_report(report: ScanReport) -> str:
@@ -111,6 +121,9 @@ def to_markdown_report(report: ScanReport) -> str:
         )
         if f.snippet:
             lines.extend(["", "```text", f.snippet, "```"])
+        flow = render_dataflow(f)
+        if flow:
+            lines.append(f"- **Data flow:** {flow}")
         lines.append("")
 
     return "\n".join(lines)
@@ -218,6 +231,9 @@ def format_terminal_summary(report: ScanReport, color: bool = True) -> str:
         out.append(f"             {c('DIM')}at {f.file_path}:{f.line}{c('RESET')}")
         if f.snippet:
             out.append(f"             {c('DIM')}| {f.snippet}{c('RESET')}")
+        flow = render_dataflow(f)
+        if flow:
+            out.append(f"             {c('DIM')}Data flow: {flow}{c('RESET')}")
         out.append("             How to Close / Fix:\n               " + "\n               ".join(f.remediation.splitlines()))
         out.append("")
 

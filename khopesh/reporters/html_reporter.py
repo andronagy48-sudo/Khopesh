@@ -139,6 +139,7 @@ def to_html_dashboard(report: ScanReport) -> str:
     .sev.LOW, .sev.INFO {{ background: rgba(56,189,248,0.16); color: var(--low); border: 1px solid var(--low); }}
     .tag {{ font-size: 11px; font-family: Consolas, monospace; color: var(--muted); background: var(--soft); border: 1px solid var(--border); padding: 2px 8px; border-radius: 6px; }}
     pre.snip {{ background: var(--soft); border: 1px solid var(--border); padding: 10px 12px; border-radius: 9px; font-family: Consolas, monospace; font-size: 12.5px; color: #7dd3fc; overflow-x: auto; }}
+    pre.flow {{ color: #fbbf24; }}
     .fix {{ font-size: 13px; color: #86efac; background: rgba(34,197,94,0.08); border: 1px solid rgba(34,197,94,0.25); padding: 10px 12px; border-radius: 9px; white-space: pre-wrap; }}
   </style>
 </head>
@@ -231,6 +232,7 @@ def to_html_dashboard(report: ScanReport) -> str:
           </div>
           <div style="font-size:13.5px;color:var(--muted);">${{esc(f.description)}}</div>
           ${{f.snippet ? `<pre class="snip">${{esc(f.snippet)}}</pre>` : ""}}
+          ${{Array.isArray(f.dataflow) && f.dataflow.length ? `<pre class="snip flow">${{f.dataflow.map(s => `${{esc(s.file)}}:${{s.line}}  ${{esc(s.label)}}`).join(String.fromCharCode(10))}}</pre>` : ""}}
           <div class="fix"><strong>How to Close / Remediation:</strong>
 ${{esc(f.remediation)}}</div>
         </article>

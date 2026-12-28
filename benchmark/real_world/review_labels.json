@@ -19,27 +19,34 @@
         "fn": 0,
         "note": "All from uv.lock, which pins the project's own development environment (certifi, urllib3, cryptography, filelock, werkzeug). The versions and ranges are correct; a library's users resolve their own versions from pyproject floors, so these findings describe the repo's CI environment rather than what ships."
       },
-      "findings": [
+      "findings": [],
+      "resolved_findings": [
         {
           "rule": "KHOPESH-SAST-001",
           "file": "src/flask/cli.py",
           "line": 1022,
           "verdict": "fp",
-          "note": "eval(compile(...)) runs the developer's own PYTHONSTARTUP file, exactly like the Python REPL. No request or template data reaches it."
+          "note": "eval(compile(...)) runs the developer's own PYTHONSTARTUP file, exactly like the Python REPL. No request or template data reaches it.",
+          "resolved_in": "1.4.0",
+          "resolved_by": "taint analysis: no data-flow path from a source reaches this call"
         },
         {
           "rule": "KHOPESH-SAST-001",
           "file": "src/flask/config.py",
           "line": 209,
           "verdict": "fp",
-          "note": "exec of a config .py file that the developer explicitly points Flask at (Config.from_pyfile). Documented behaviour, operator-controlled path."
+          "note": "exec of a config .py file that the developer explicitly points Flask at (Config.from_pyfile). Documented behaviour, operator-controlled path.",
+          "resolved_in": "1.4.0",
+          "resolved_by": "taint analysis: no data-flow path from a source reaches this call"
         },
         {
           "rule": "KHOPESH-SAST-007",
           "file": "src/flask/sessions.py",
           "line": 281,
           "verdict": "fp",
-          "note": "Default HMAC digest for signed session cookies. HMAC-SHA1 is not collision-sensitive, and Flask documents overriding it on FIPS builds."
+          "note": "Default HMAC digest for signed session cookies. HMAC-SHA1 is not collision-sensitive, and Flask documents overriding it on FIPS builds.",
+          "resolved_in": "1.4.0",
+          "resolved_by": "taint analysis: no data-flow path from a source reaches this call"
         }
       ]
     },
@@ -52,41 +59,6 @@
         "note": "All from uv.lock (the development environment): anyio, certifi, filelock, idna, pygments, pytest, requests, starlette, urllib3. Ranges verified; not shipped to library users."
       },
       "findings": [
-        {
-          "rule": "KHOPESH-SAST-004",
-          "file": "src/jinja2/bccache.py",
-          "line": 71,
-          "verdict": "fp",
-          "note": "pickle.load reads Jinja's own bytecode cache file from the app's cache directory. The trust boundary is that directory, which Jinja documents."
-        },
-        {
-          "rule": "KHOPESH-SAST-004",
-          "file": "src/jinja2/bccache.py",
-          "line": 77,
-          "verdict": "fp",
-          "note": "marshal.load from the same cache file, containing only the compiled code object."
-        },
-        {
-          "rule": "KHOPESH-SAST-001",
-          "file": "src/jinja2/debug.py",
-          "line": 126,
-          "verdict": "fp",
-          "note": "exec of a code object that is already in memory, used to rewrite a traceback frame. No source text is compiled from input."
-        },
-        {
-          "rule": "KHOPESH-SAST-001",
-          "file": "src/jinja2/environment.py",
-          "line": 1225,
-          "verdict": "fp",
-          "note": "exec of compiled template code (Template.from_code). Compiling templates to Python is how Jinja works."
-        },
-        {
-          "rule": "KHOPESH-SAST-007",
-          "file": "src/jinja2/loaders.py",
-          "line": 653,
-          "verdict": "fp",
-          "note": "sha1 used to build a cache-key filename, not for signatures, passwords or integrity checks."
-        },
         {
           "rule": "KHOPESH-GHA-004",
           "file": ".github/workflows/pre-commit.yaml",
@@ -107,6 +79,53 @@
           "line": 1,
           "verdict": "tp",
           "note": "No permissions block; a test workflow only needs contents: read."
+        }
+      ],
+      "resolved_findings": [
+        {
+          "rule": "KHOPESH-SAST-004",
+          "file": "src/jinja2/bccache.py",
+          "line": 71,
+          "verdict": "fp",
+          "note": "pickle.load reads Jinja's own bytecode cache file from the app's cache directory. The trust boundary is that directory, which Jinja documents.",
+          "resolved_in": "1.4.0",
+          "resolved_by": "taint analysis: no data-flow path from a source reaches this call"
+        },
+        {
+          "rule": "KHOPESH-SAST-004",
+          "file": "src/jinja2/bccache.py",
+          "line": 77,
+          "verdict": "fp",
+          "note": "marshal.load from the same cache file, containing only the compiled code object.",
+          "resolved_in": "1.4.0",
+          "resolved_by": "taint analysis: no data-flow path from a source reaches this call"
+        },
+        {
+          "rule": "KHOPESH-SAST-001",
+          "file": "src/jinja2/debug.py",
+          "line": 126,
+          "verdict": "fp",
+          "note": "exec of a code object that is already in memory, used to rewrite a traceback frame. No source text is compiled from input.",
+          "resolved_in": "1.4.0",
+          "resolved_by": "taint analysis: no data-flow path from a source reaches this call"
+        },
+        {
+          "rule": "KHOPESH-SAST-001",
+          "file": "src/jinja2/environment.py",
+          "line": 1225,
+          "verdict": "fp",
+          "note": "exec of compiled template code (Template.from_code). Compiling templates to Python is how Jinja works.",
+          "resolved_in": "1.4.0",
+          "resolved_by": "taint analysis: no data-flow path from a source reaches this call"
+        },
+        {
+          "rule": "KHOPESH-SAST-007",
+          "file": "src/jinja2/loaders.py",
+          "line": 653,
+          "verdict": "fp",
+          "note": "sha1 used to build a cache-key filename, not for signatures, passwords or integrity checks.",
+          "resolved_in": "1.4.0",
+          "resolved_by": "taint analysis: no data-flow path from a source reaches this call"
         }
       ]
     },

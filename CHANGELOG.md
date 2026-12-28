@@ -6,6 +6,50 @@ All notable changes to Khopesh are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-28
+
+### Added
+
+- **Data-flow taint analysis for Python SAST.** The SAST engine no longer reports a
+  dangerous call just because it exists: it follows request data, function arguments and
+  return values across files, and reports a sink only when a source reaches it. Every
+  finding carries the path — source line, the functions in between, sink line — in the
+  JSON (`dataflow`), the terminal and Markdown reports, the HTML dashboard, and as a SARIF
+  `codeFlow` for GitHub code scanning. Coverage and exact boundaries: `docs/taint.md`.
+- **Inter-procedural tracking**: one call graph per scan resolves a callee by module, class
+  or parameter type, so a query built in a helper and executed in a view is one finding with
+  both lines. Sources include Flask `request.*`, Django `request.GET/POST/body/META`, Starlette
+  `request.query_params`, `input()`, `sys.stdin`, `sys.argv`, HTTP client responses and socket
+  reads; sanitizers include `int()`, `shlex.quote()`, `html.escape()`, `os.path.basename()`,
+  `secure_filename()`, allow-list guards and parameterised queries.
+- **New rules** `KHOPESH-SAST-011` (path traversal: request-level path reaching `open()`,
+  `os.remove()`, `shutil.rmtree()`) and `KHOPESH-SAST-012` (template injection:
+  `render_template_string()`, `Template()`, `Environment.from_string()`).
+- **`--taint-weak-sources`**: also report paths that start at a local file, an environment
+  variable or a stream object. Off by default, because those are configuration in every
+  repository we measured.
+
+### Changed
+
+- **`KHOPESH-SAST-001`–`006` now require a taint path.** A call that no external data
+  reaches is not a finding. `exec(compile(...))` is treated as code loading, not string
+  injection, because the payload was already compiled (this is how Flask loads a config file
+  and Jinja runs a compiled template).
+- **`KHOPESH-SAST-007` (weak hashes) is context-based in the positive direction**: MD5/SHA-1
+  is reported when the surrounding names say the hash protects a secret (password, token,
+  signature), not merely when they fail to say "cache".
+- The benchmark's own numbers moved as a result: on the four public repositories the 8 SAST
+  false positives on Flask and Jinja are gone with every true positive intact, and on the
+  labelled corpus precision went 91.2% → 97.2% and recall 81.6% → 92.1%.
+
+### Removed
+
+- The pattern-based copies of the `eval`/`exec`, `os.system`, `subprocess`, `pickle`,
+  `yaml.load` and SQL rules in `sast_engine.py`. They were the source of the false
+  positives above; the taint engine owns those sinks now, so a finding is never reported
+  twice.
+
+
 ## [1.3.2] - 2026-12-28
 
 ### Fixed

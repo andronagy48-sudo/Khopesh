@@ -165,6 +165,14 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Maximum hosts allowed in a CIDR scan (default: {MAX_HOSTS_PER_SCAN})",
     )
     scan_p.add_argument("--offline", action="store_true", help="Disable live OSV.dev / NVD / EPSS API queries")
+    scan_p.add_argument(
+        "--taint-weak-sources",
+        action="store_true",
+        help=(
+            "Also report data-flow findings whose only source is a local file, an environment variable or a "
+            "stream object (off by default: those are configuration, not attacker input)"
+        ),
+    )
     _add_report_args(scan_p)
 
     # 2. Dedicated Network IP / Subnet Port, Service Version & CVE Scanner
@@ -295,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
                 baseline_path=baseline_path,
                 sbom_deps_out=sbom_deps,
                 include_tests=args.include_tests,
+                include_weak_sources=args.taint_weak_sources,
             )
         except ValueError as exc:
             print(f"Error: {exc}", file=sys.stderr)

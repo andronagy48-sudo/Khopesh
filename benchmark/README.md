@@ -57,7 +57,7 @@ The SAST numbers below were re-measured at 1.3.0 (2026-12-28) and are unchanged 
 
 ## Known Biases and Caveats
 
-- **Small synthetic corpus**: 61 single-file fixtures cannot represent full multi-file production repositories. The `real_world/` benchmark exists to show what happens on real code; it found that the SAST rules are weakest on framework internals, where `exec` and `pickle` are the design rather than the bug.
+- **Small synthetic corpus**: 61 single-file fixtures cannot represent full multi-file production repositories. The `real_world/` benchmark exists to show what happens on real code; it is what exposed the framework-internals false positives (where `exec` and `pickle` are the design rather than the bug) that the 1.4.0 data-flow engine was built to remove.
 - **In-house corpus design**: Although hard cases and missing rule categories (`CWE-330`) were deliberately added, a corpus written alongside the project will inevitably align more closely with the scanner's supported CWEs than an external benchmark such as OWASP Benchmark.
 - **Bandit import-level warnings**: Bandit emits separate low-severity warnings for imports (`B404` for `import subprocess`, `B403` for `import pickle`) as well as `B603`/`B607` on safe `subprocess.run([...])` calls and constant shell commands. Under strict count-based scoring, those extra warnings count as false positives; teams using Bandit in practice typically filter by severity/confidence (`-ll -ii`) or skip `B404`/`B603`.
 - **Single-pass local network setup**: Docker containers bound to `127.0.0.1` have sub-millisecond RTT and no firewall/IDS interference, representing a best-case network transport environment.
@@ -69,25 +69,28 @@ Measured with `python benchmark/run_real_world_benchmark.py --repo psf/requests 
 | Repository | Findings | Dependency advisories (verified) | Code/CI true positive | Code/CI false positive |
 | --- | ---: | ---: | ---: | ---: |
 | psf/requests | 4 | 18 | 0 | 0 |
-| pallets/flask | 10 | 54 | 0 | 3 |
-| pallets/jinja | 17 | 54 | 3 | 5 |
+| pallets/flask | 7 | 54 | 0 | 0 |
+| pallets/jinja | 12 | 54 | 3 | 0 |
 | OWASP/NodeGoat | 74 | 247 | 11 | 0 |
 
-All 373 dependency advisories matched an affected version range in the bundled NVD/OSV data; none was invented and none was missed. The eight false positives are SAST rules firing on Flask's and Jinja's own intentional use of `exec`, `pickle` and `sha1` - a framework's `exec` looks exactly like an injection to a rule that reads one line at a time. Per-finding verdicts and reasoning are in `real_world/results.md`.
+All 373 dependency advisories matched an affected version range in the bundled NVD/OSV data; none was invented and none was missed. Every code and CI finding on these four repositories is now a true positive: the eight false positives this benchmark used to publish (Flask's and Jinja's own `exec`, `pickle` and `sha1` calls) disappeared with the 1.4.0 data-flow engine, which reports a dangerous call only when a taint path reaches it. Per-finding verdicts are in `real_world/results.md`, and `docs/taint.md` explains each of the eight.
 
 ## Latest SAST Results
 
-Measured with `python benchmark/run_sast_benchmark.py` against `benchmark/sast_corpus/` (61 files: 48 Python, 13 JS/TS). Regenerate with that command; the committed tables below come from `benchmark/results/sast_results.md`:
+Measured with `python benchmark/run_sast_benchmark.py` against `benchmark/sast_corpus/` (61 files: 48 Python, 13 JS/TS), side by side with Bandit on the Python subset. Regenerate with that command; the committed tables are `benchmark/results/sast_results.md`.
 
-### Overall Accuracy
+- **Generated:** 2026-12-28T17:50:55Z
+- **Corpus:** 61 files (48 Python, 13 JavaScript/TypeScript)
+
+## Overall Accuracy
 
 | Tool | Scope | Files | TP | FP | FN | Precision | Recall | F1 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Khopesh | All (Python + JS/TS) | 61 | 31 | 3 | 7 | 91.2% | 81.6% | 86.1% |
-| Khopesh | Python only | 48 | 24 | 2 | 7 | 92.3% | 77.4% | 84.2% |
+| Khopesh | All (Python + JS/TS) | 61 | 35 | 1 | 3 | 97.2% | 92.1% | 94.6% |
+| Khopesh | Python only | 48 | 28 | 0 | 3 | 100.0% | 90.3% | 94.9% |
 | Bandit (1.9.4) | Python only | 48 | 26 | 17 | 5 | 60.5% | 83.9% | 70.3% |
 
-### Khopesh Per-CWE Breakdown (All Files)
+## Khopesh Per-CWE Breakdown (All Files)
 
 | CWE | TP | FP | FN | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -97,23 +100,22 @@ Measured with `python benchmark/run_sast_benchmark.py` against `benchmark/sast_c
 | CWE-377 | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
 | CWE-489 | 1 | 0 | 0 | 100.0% | 100.0% | 100.0% |
 | CWE-502 | 3 | 0 | 0 | 100.0% | 100.0% | 100.0% |
-| CWE-78 | 6 | 1 | 1 | 85.7% | 85.7% | 85.7% |
+| CWE-78 | 7 | 0 | 0 | 100.0% | 100.0% | 100.0% |
 | CWE-79 | 3 | 1 | 0 | 75.0% | 100.0% | 85.7% |
 | CWE-798 | 3 | 0 | 1 | 100.0% | 75.0% | 85.7% |
-| CWE-89 | 5 | 1 | 2 | 83.3% | 71.4% | 76.9% |
-| CWE-95 | 4 | 0 | 1 | 100.0% | 80.0% | 88.9% |
+| CWE-89 | 7 | 0 | 0 | 100.0% | 100.0% | 100.0% |
+| CWE-95 | 5 | 0 | 0 | 100.0% | 100.0% | 100.0% |
 
-### Khopesh Misses (7 False Negatives)
+## Khopesh Misses (False Negatives)
 
-- `py_random_token_insecure.py`, `py_random_reset_code_insecure.py` (`CWE-330`): Khopesh does not yet have an insecure-PRNG rule for Python's `random` module.
-- `py_sqli_hard_interprocedural.py` (`CWE-89`): Intraprocedural AST tracking does not follow taint across helper function returns.
-- `py_sqli_hard_dict_taint.py` (`CWE-89`): Container/subscript taint (`queries["by_id"]`) is not tracked.
-- `py_cmdi_hard_aliased_import.py` (`CWE-78`): Aliased imports (`from os import system as run_shell`) are not resolved back to `os.system`.
-- `py_eval_hard_builtin_alias.py` (`CWE-95`): Indirect builtin assignment (`evaluator = eval; evaluator(payload)`) is not resolved.
-- `py_secret_hard_split_concat.py` (`CWE-798`): Line-based regex secret scanning misses credentials assembled across multiple variables.
+| File | Expected CWE | Missed |
+| --- | --- | ---: |
+| `py_random_reset_code_insecure.py` | CWE-330 | 1 |
+| `py_random_token_insecure.py` | CWE-330 | 1 |
+| `py_secret_hard_split_concat.py` | CWE-798 | 1 |
 
-### Khopesh False Positives (3 False Positives)
+## Khopesh False Positives
 
-- `py_sqli_hard_sanitizer_safe.py` (`CWE-89`): Allowlist validation (`if sort_col not in ALLOWED_COLS`) is not recognized as sanitizing dynamic SQL.
-- `py_cmdi_hard_shlex_quote_safe.py` (`CWE-78`): `shlex.quote(...)` inside `subprocess.run(..., shell=True)` is not recognized as a shell sanitizer.
-- `js_xss_hard_dompurify_safe.js` (`CWE-79`): `DOMPurify.sanitize(...)` assigned to `el.innerHTML` is not excluded by the JS/TS regex rule.
+| File | Reported CWE | Rule | Line | Snippet |
+| --- | --- | --- | ---: | --- |
+| `js_xss_hard_dompurify_safe.js` | CWE-79 | KHOPESH-SAST-101 | 3 | `el.innerHTML = DOMPurify.sanitize(userHtml);` |
