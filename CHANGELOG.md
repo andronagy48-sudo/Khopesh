@@ -6,6 +6,8 @@ All notable changes to Khopesh are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-28
+
 ### Fixed
 
 - **"Not in ARP (off-LAN or offline)" no longer shows up where there is no ARP table.**
