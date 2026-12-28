@@ -9,6 +9,7 @@ from pathlib import Path
 
 from khopesh._compat import UTC, datetime
 from khopesh.engines.config_engine import scan_file_config
+from khopesh.engines.js_taint import JS_EXTENSIONS, tree_sitter_available, unavailable_message
 from khopesh.engines.pcap_engine import scan_pcap_file
 from khopesh.engines.sast_engine import scan_file_sast
 from khopesh.engines.sca_engine import DependencyRef, parse_dependencies, scan_dependencies_sca
@@ -170,7 +171,7 @@ def run_scan(
             return local_findings, local_deps
 
         if EngineCategory.SAST in engines:
-            local_findings.extend(scan_file_sast(fp, rel, project=sast_project))
+            local_findings.extend(scan_file_sast(fp, rel, project=sast_project, include_weak=include_weak_sources))
         if EngineCategory.SECRETS in engines:
             local_findings.extend(scan_file_secrets(fp, rel))
         if EngineCategory.CONFIG in engines:
@@ -191,6 +192,9 @@ def run_scan(
         sbom_deps_out.extend(all_deps)
 
     scan_warnings: list[str] = []
+    if EngineCategory.SAST in engines and not tree_sitter_available():
+        if any(fp.suffix.lower() in JS_EXTENSIONS for fp in files):
+            scan_warnings.append(unavailable_message())
     if skipped_dirs:
         sample = ", ".join(sorted(skipped_dirs)[:6])
         more = f" and {len(skipped_dirs) - 6} more" if len(skipped_dirs) > 6 else ""

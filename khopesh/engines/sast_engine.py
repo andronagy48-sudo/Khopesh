@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from khopesh.engines.js_taint import analyze_js_source
 from khopesh.engines.taint import ProjectIndex, analyze_file
 from khopesh.models import EngineCategory, Finding, Severity
 
@@ -477,10 +478,20 @@ JS_TS_RULES: list[tuple[str, str, Severity, re.Pattern[str], str, str, str, str]
 ]
 
 
+_LITERAL_ARG = re.compile(r"""^\s*['"`]""")
+
+
+def _static_eval_argument(line: str, match: re.Match[str]) -> bool:
+    """True for ``eval("1 + 1")`` / ``new Function('return 1')``: no data flows in."""
+    rest = line[match.end() :]
+    return bool(_LITERAL_ARG.match(rest))
+
+
 def scan_file_sast(
     file_path: Path,
     rel_path: str,
     project: ProjectIndex | None = None,
+    include_weak: bool = True,
 ) -> list[Finding]:
     suffix = file_path.suffix.lower()
     if suffix not in {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs"}:
@@ -506,16 +517,31 @@ def scan_file_sast(
             taint_findings = analyze_file(file_path, rel_path, content)
         return visitor.findings + taint_findings
 
+    # With the optional [js] extra installed the three data-flow sinks (eval,
+    # child_process.exec, innerHTML) are reported with real paths instead of a
+    # line match, so the pattern rules that cover them are skipped: same rule IDs,
+    # no duplicate findings, and a static eval("1+1") stops being a finding.
+    js_findings, js_flow = analyze_js_source(rel_path, content, include_weak=include_weak)
+
     sanitized_js = strip_js_comments_and_static_strings(content)
     sanitized_lines = sanitized_js.splitlines()
 
-    findings: list[Finding] = []
+    findings: list[Finding] = list(js_findings)
+    # A line the data-flow engine already explained is not reported again by a
+    # pattern rule; the pattern rules keep covering everything the flow engine does
+    # not model (a sink fed by a parameter, for instance), so recall is unchanged.
+    flow_lines = {(f.rule_id, f.line) for f in js_findings}
     for idx, clean_line in enumerate(sanitized_lines, start=1):
         if not clean_line.strip():
             continue
         raw_snippet = _get_line_snippet(lines, idx)
         for rule_id, title, sev, pattern, desc, fix, cwe, owasp in JS_TS_RULES:
-            if pattern.search(clean_line):
+            if js_flow and (rule_id, idx) in flow_lines:
+                continue
+            match = pattern.search(clean_line)
+            if match and rule_id == "KHOPESH-SAST-102" and _static_eval_argument(clean_line, match):
+                continue
+            if match:
                 findings.append(
                     Finding(
                         rule_id=rule_id,

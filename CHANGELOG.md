@@ -6,6 +6,34 @@ All notable changes to Khopesh are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-28
+
+### Added
+
+- **`getattr`/`setattr` and `**kwargs` in the Python taint engine.** `getattr(obj, "cmd")`
+  with a literal name reads the field the way `obj.cmd` does, `setattr` writes it, and a
+  keyword argument (`f(cmd=tainted)`, `f(**{"cmd": tainted})`) taints the matching
+  parameter and the callee's `**kwargs`, so a sink reached through a keyword-only helper
+  is reported with its path instead of being missed.
+- **JavaScript/TypeScript data-flow taint (optional extra).** `pip install khopesh-sec[js]`
+  installs `tree-sitter` and `tree-sitter-javascript`; `eval`, `new Function`,
+  `child_process.exec`/`execSync`, `innerHTML`/`outerHTML` and `document.write` are then
+  reported from a real path (source line, calls, sink line) instead of a line match.
+  Sources `req.query`/`req.body`/`req.params`/`req.cookies`, `process.argv`, `process.env`;
+  sanitisers `parseInt`, `Number`, `escapeHtml`, `DOMPurify.sanitize` and similar;
+  intra-procedural flow plus local functions in both directions. The default install stays
+  zero-dependency and keeps the pattern rules, and a scan that contains JavaScript says
+  once that the extra is missing.
+
+### Changed
+
+- **Weak-source findings are reported by default.** A path that starts at a local file, an
+  environment variable or a stream is now reported at LOW confidence, marked weak, in its
+  own section of the terminal, Markdown, HTML and SARIF output. The headline count, the
+  posture score and `--fail-on` keep counting only MEDIUM+ findings, so a weak-source
+  finding never fails a build by surprise. `--no-weak-sources` hides the section;
+  `--taint-weak-sources` is gone (it is the default now).
+
 ## [1.5.0] - 2026-12-28
 
 ### Added

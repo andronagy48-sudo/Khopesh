@@ -176,7 +176,7 @@ Exit codes: `0` clean, `1` a `--fail-on` gate tripped, `2` bad usage or target.
 
 | Engine | Checks |
 | --- | --- |
-| SAST | Data-flow taint analysis for Python (sources → functions → sinks, with the path on every finding): SQL injection, command injection, `eval`/`exec`, `pickle`/YAML deserialisation, path traversal, template injection, framework route parameters (Flask, Django, FastAPI); plus TLS verification off, `debug=True`, `mktemp`, weak hashes and JS/TS patterns |
+| SAST | Data-flow taint analysis for Python (sources → functions → sinks, with the path on every finding): SQL injection, command injection, `eval`/`exec`, `pickle`/YAML deserialisation, path traversal, template injection, framework route parameters (Flask, Django, FastAPI); plus TLS verification off, `debug=True`, `mktemp`, weak hashes and JS/TS patterns (or JS/TS data flow with the `[js]` extra) |
 | Secrets | AWS/GitHub/Stripe/Slack tokens, private key blocks, frontend-exposed server secrets, high-entropy assignments |
 | SCA | `requirements.txt`, `pyproject.toml`, `poetry.lock`, `uv.lock`, `Pipfile.lock`, `package-lock.json`, `yarn.lock`, `pnpm-lock.yaml` against the bundled CVE database and OSV.dev |
 | Config | Dockerfile / Compose hardening, web server config, permissive CORS, CSP `unsafe-eval` |

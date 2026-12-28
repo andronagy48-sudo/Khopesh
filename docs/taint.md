@@ -229,6 +229,51 @@ silent even though a human might not.
   `auth`, ...) and not when they say cache key, ETag or filename. A password hash in a
   function called `f()` with an argument called `x` is missed.
 
+## JavaScript and TypeScript (optional)
+
+JavaScript data flow needs the optional parser extra:
+
+```bash
+pip install khopesh-sec[js]
+```
+
+Without it, `.js`/`.ts` files are still scanned by the pattern rules, and a scan that
+contains JavaScript prints one warning saying so. Nothing else changes.
+
+With it installed, three sinks are reported from a real path instead of a line match,
+with the same rule IDs as before:
+
+| Rule | Sink | Threshold |
+| --- | --- | --- |
+| KHOPESH-SAST-102 | `eval(x)`, `new Function(x)` | MEDIUM |
+| KHOPESH-SAST-103 | `child_process.exec(x)`, `execSync(x)` | MEDIUM |
+| KHOPESH-SAST-101 | `el.innerHTML = x`, `el.outerHTML = x`, `document.write(x)` | MEDIUM |
+
+Sources: `req.query`, `req.body`, `req.params`, `req.cookies` (and the `request.*`
+spellings) are `STRONG`; `process.argv` is `MEDIUM`; `process.env` is `WEAK`, so it is
+reported in the weak-source section at LOW confidence and hidden by `--no-weak-sources`.
+
+Sanitisers clear taint: `parseInt`, `parseFloat`, `Number`, `escape`, `escapeHtml` (and
+similar names), `encodeURIComponent`, `DOMPurify.sanitize` and any `*.sanitize()` call.
+
+Flow follows assignments, template strings, `+`, ternaries and destructuring inside a
+function, and crosses local functions in both directions: an argument taints the
+parameter, and a returned tainted value taints the call. A parameter of an exported or
+top-level function is `MEDIUM` (untrusted in the general case, since its callers are
+outside the scan), which is how a library helper that passes its argument to `exec` is
+still reported.
+
+Not covered, and not claimed: property-level tracking through objects, class fields and
+`this`, promises and `async` ordering, `dangerouslySetInnerHTML`, `res.send`/template
+engines, `vm.runInNewContext`, `execFile`/`spawn` argument arrays (safe by design), and
+TypeScript/JSX syntax the JavaScript grammar cannot parse. A file the parser cannot read
+cleanly falls back to the pattern rules for every rule, so a TypeScript file keeps its
+old behaviour instead of silently reporting nothing.
+
+The pattern rules that share a rule ID with the flow engine are skipped only on the lines
+the flow engine explained, so a sink fed by a parameter keeps being reported, and
+`eval("1 + 1")` - a literal, nothing flows in - stops being a finding.
+
 ## Measured effect
 
 The four public repositories in `benchmark/real_world/` are the acceptance test. Before
