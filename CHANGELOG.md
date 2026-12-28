@@ -20,6 +20,23 @@ All notable changes to Khopesh are documented here. The format follows
 - `tests/test_routes.py`: a handler per framework that reaches a sink, one that does not,
   and one whose parameter flows through a helper.
 
+### Fixed
+
+- **CVE matching is scoped to the vendor and the operating system.** A live NVD CPE
+  query for `cpe:2.3:a:openbsd:openssh:8.9p1` returned CVE-2008-3844, which only applies to
+  the OpenSSH shipped in RHEL 4/5, and a real Ubuntu 22.04 scan reported it as CRITICAL. Each
+  advisory's `configurations` are now read: an advisory whose application CPE names another
+  product, or whose operating-system CPE names another distribution than the banner
+  advertises, is dropped. Advisories with no CPE data (the bundled database) are unaffected,
+  and an unknown platform keeps the old, permissive behaviour.
+- **A distribution-patched banner no longer reads as an unpatched upstream version.**
+  `OpenSSH_8.9p1 Ubuntu-3ubuntu0.15` keeps its upstream version, so every advisory fixed
+  after 8.9p1 fired even though Ubuntu ships the fixes as backports. Those findings now carry
+  `confidence: MEDIUM` and a description that names the distribution revision and says to
+  confirm against the vendor advisory. New `--assume-vendor-patched` (netscan and IP scans)
+  skips them and reports how many it skipped; it is off by default, so nothing is hidden
+  without asking.
+
 ### Changed
 
 - The route parameter reaches the rest of the engine unchanged, so it follows helpers,

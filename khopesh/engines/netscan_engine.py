@@ -21,8 +21,12 @@ from typing import Any
 
 from khopesh._compat import UTC, datetime
 from khopesh.cve_intel import (
+    CPE_PRODUCT_MAP,
+    cpe_applies_to,
+    distro_revision,
     load_cve_database,
     match_offline_service_cves,
+    platform_from_banner,
     query_nvd_cpe_live,
 )
 from khopesh.models import EngineCategory, Finding, ScanReport, Severity
@@ -854,6 +858,7 @@ def evaluate_open_port(
     obs: OpenPortObservation,
     offline: bool = True,
     warnings_out: list[str] | None = None,
+    assume_vendor_patched: bool = False,
 ) -> list[Finding]:
     """Evaluate a discovered open port, its service/version banner, and produce actionable remediation."""
     is_tls = bool(obs.tls_version or obs.tls_error)
@@ -866,16 +871,43 @@ def evaluate_open_port(
     seen_cves: set[str] = set()
 
     if product and version:
+        # A distribution banner ("OpenSSH_8.9p1 Ubuntu-3ubuntu0.15") tells us two things:
+        # which platform the advisory has to be scoped to, and that the upstream version
+        # number alone does not decide whether the fix is already shipped.
+        banner_text = f"{obs.banner or ''} {version}"
+        platform = platform_from_banner(banner_text)
+        revision = distro_revision(banner_text)
+        cpe_entry = CPE_PRODUCT_MAP.get(product.lower())
+
         # 1a. Match built-in structured JSON CVE database (115+ service signatures)
         advisories = list(match_offline_service_cves(product, version))
         # 1b. Supplement with live NIST NVD v2.0 CPE API (250,000+ CVEs) when online
         if not offline:
-            advisories.extend(query_nvd_cpe_live(product, version, warnings_out=warnings_out))
+            advisories.extend(
+                query_nvd_cpe_live(product, version, warnings_out=warnings_out, platform=platform)
+            )
 
+        suppressed = 0
         for adv in advisories:
             if adv.cve in seen_cves:
                 continue
+            if cpe_entry is not None and not cpe_applies_to(
+                adv.cpes, adv.platforms, cpe_entry[1], cpe_entry[2], platform
+            ):
+                continue
             seen_cves.add(adv.cve)
+            if revision and assume_vendor_patched:
+                suppressed += 1
+                continue
+            vendor_note = ""
+            confidence = "HIGH"
+            if revision:
+                confidence = "MEDIUM"
+                vendor_note = (
+                    f" The banner carries the distribution revision `{revision}`, so the upstream version is not "
+                    f"the whole story: the distribution may already ship the fix as a backport. Confirm against the "
+                    f"vendor advisory for `{product}` on `{platform or 'this distribution'}` before acting."
+                )
             findings.append(
                 Finding(
                     rule_id=f"KHOPESH-SCAN-CVE-{obs.port}-{adv.cve}",
@@ -887,14 +919,22 @@ def evaluate_open_port(
                     description=(
                         f"Port `{obs.port}/tcp` on `{obs.host}` advertised `{product} {version}`, "
                         f"matching `{adv.cve}` (CVSS {adv.cvss}, fixed in `{adv.fixed_for(version)}`)."
+                        + vendor_note
                     ),
                     remediation=adv.remediation,
                     cwe="CWE-1104",
                     owasp="A06:2021-Vulnerable and Outdated Components",
                     cve=adv.cve,
                     cvss=adv.cvss,
+                    confidence=confidence,
                     snippet=snippet,
                 )
+            )
+        if suppressed and warnings_out is not None:
+            warnings_out.append(
+                f"--assume-vendor-patched: {suppressed} CVE finding(s) on {obs.host}:{obs.port} "
+                f"({product} {version}, distribution revision `{revision}`) were suppressed. "
+                "Re-run without the flag to see them."
             )
 
     if obs.tls_error:
@@ -1180,6 +1220,7 @@ def scan_network_targets(
     max_workers: int = DEFAULT_MAX_WORKERS,
     offline: bool = False,
     max_hosts: int = MAX_HOSTS_PER_SCAN,
+    assume_vendor_patched: bool = False,
 ) -> ScanReport:
     start = time.perf_counter()
     hosts = parse_network_targets(target_spec, max_hosts=max_hosts)
@@ -1223,7 +1264,14 @@ def scan_network_targets(
 
             if state == "open" and obs is not None:
                 open_by_host[h].append(obs)
-                findings.extend(evaluate_open_port(obs, offline=offline, warnings_out=scan_warnings))
+                findings.extend(
+                    evaluate_open_port(
+                        obs,
+                        offline=offline,
+                        warnings_out=scan_warnings,
+                        assume_vendor_patched=assume_vendor_patched,
+                    )
+                )
             elif state == "closed":
                 closed_count[h] += 1
             else:
@@ -1256,7 +1304,14 @@ def scan_network_targets(
 
                 if state == "open" and obs is not None:
                     open_by_host[h].append(obs)
-                    findings.extend(evaluate_open_port(obs, offline=offline, warnings_out=scan_warnings))
+                    findings.extend(
+                    evaluate_open_port(
+                        obs,
+                        offline=offline,
+                        warnings_out=scan_warnings,
+                        assume_vendor_patched=assume_vendor_patched,
+                    )
+                )
                 elif state == "closed":
                     closed_count[h] += 1
                 else:

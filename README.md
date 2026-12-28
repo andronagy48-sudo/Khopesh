@@ -164,7 +164,8 @@ pass with honest limits — [docs/taint.md](docs/taint.md) and
 All four accept the same report flags (`--html`, `--sarif`, `--json`, `--md`,
 `--baseline`, `--fail-on`, `--no-color`). `netscan` adds `--ports`, `--timeout`
 (default 0.8 s), `--workers` (default 512, capped at 20 per host), `--max-hosts`,
-`--offline`; `headers` adds `--timeout`.
+`--offline`, `--assume-vendor-patched` (skip CVE findings on a distribution-revision banner
+such as `Ubuntu-3ubuntu0.15`, and say how many were skipped); `headers` adds `--timeout`.
 
 Exit codes: `0` clean, `1` a `--fail-on` gate tripped, `2` bad usage or target.
 
@@ -180,7 +181,7 @@ Exit codes: `0` clean, `1` a `--fail-on` gate tripped, `2` bad usage or target.
 | Config | Dockerfile / Compose hardening, web server config, permissive CORS, CSP `unsafe-eval` |
 | CI/CD | GitHub Actions: `pull_request_target` + checkout, script injection, unpinned actions, broad `permissions`, self-hosted runners |
 | PCAP | SYN scans, cleartext Basic auth, SMBv1 negotiation |
-| Network | Open ports, service/version fingerprint, CVE matching, TLS certificate and protocol issues |
+| Network | Open ports, service/version fingerprint, CVE matching scoped to the product *and* its operating system (a RHEL-only advisory is not reported on Ubuntu), TLS certificate and protocol issues |
 | Web | TLS version, HSTS, CSP, `X-Frame-Options`, `nosniff`, cookie flags, banner disclosure |
 
 The full rule list, with severity and CWE for every rule id, is in

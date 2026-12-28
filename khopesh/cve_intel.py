@@ -8,6 +8,7 @@ sources (NIST NVD, OSV.dev, CISA KEV, FIRST EPSS) with `khopesh update-db`, whic
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -25,6 +26,8 @@ USER_DATA_DIR = Path.home() / ".khopesh" / "data"
 DATA_FILE = PACKAGE_DATA_DIR / "cve_database.json"
 CACHE_FILE = Path.home() / ".khopesh" / "nvd_cpe_cache.json"
 CACHE_TTL_SECONDS = 86400  # 24 hours
+#: Bump when the shape of a cached NVD entry changes; older entries are re-fetched.
+NVD_CACHE_VERSION = 2
 
 # Official NIST CPE 2.3 (part, vendor, product) mapping for network services
 CPE_PRODUCT_MAP: dict[str, tuple[str, str, str]] = {
@@ -104,6 +107,10 @@ class ServiceAdvisory:
     ranges: tuple[AffectedRange, ...] = ()
     versions: tuple[str, ...] = ()
     source: str = "curated"
+    #: CPE 2.3 criteria from the advisory that describe what is affected.
+    cpes: tuple[str, ...] = ()
+    #: Operating systems the advisory is scoped to ("redhat", "ubuntu", ...).
+    platforms: tuple[str, ...] = ()
 
     @property
     def fixed(self) -> str:
@@ -138,6 +145,106 @@ class PackageAdvisory:
 
     def matches(self, version: str) -> bool:
         return _matches(version, self.ranges, self.versions)
+
+
+#: Distribution vendor (CPE `o:` vendor or a banner token) -> platform name.
+DISTRO_PLATFORMS: dict[str, str] = {
+    "ubuntu": "ubuntu",
+    "debian": "debian",
+    "redhat": "rhel",
+    "centos": "rhel",
+    "rocky": "rhel",
+    "almalinux": "rhel",
+    "oracle": "oracle",
+    "suse": "suse",
+    "opensuse": "suse",
+    "alpine": "alpine",
+    "freebsd": "freebsd",
+    "netbsd": "netbsd",
+    "openbsd": "openbsd",
+    "apple": "macos",
+    "microsoft": "windows",
+}
+
+#: Platforms that count as "a Linux distribution" for a generic Linux target.
+LINUX_PLATFORMS = frozenset({"ubuntu", "debian", "rhel", "oracle", "suse", "alpine"})
+
+_UBUNTU_REVISION_RE = re.compile(r"\d+(?:\.\d+)*ubuntu\d+(?:\.\d+)*", re.IGNORECASE)
+_DEBIAN_REVISION_RE = re.compile(r"\d+(?:\.\d+)*\+deb\d+u?\d*", re.IGNORECASE)
+_RHEL_REVISION_RE = re.compile(r"\d+(?:\.\d+)*\.el\d+(?:_\d+)?", re.IGNORECASE)
+
+
+def platform_from_banner(text: str) -> str:
+    """The distribution a banner advertises: `OpenSSH_8.9p1 Ubuntu-3ubuntu0.15` -> "ubuntu"."""
+    lowered = (text or "").lower()
+    for token, platform in DISTRO_PLATFORMS.items():
+        if token in lowered:
+            return platform
+    if "linux" in lowered:
+        return "linux"
+    return ""
+
+
+def distro_revision(text: str) -> str:
+    """The distribution revision in a banner (`3ubuntu0.15`, `1+deb12u2`, `1.el9`), or ""."""
+    for pattern in (_UBUNTU_REVISION_RE, _DEBIAN_REVISION_RE, _RHEL_REVISION_RE):
+        match = pattern.search(text or "")
+        if match:
+            return match.group(0)
+    return ""
+
+
+def _cpe_parts(criteria: str) -> tuple[str, str, str]:
+    """`cpe:2.3:a:openbsd:openssh:8.9p1:*` -> ("a", "openbsd", "openssh")."""
+    fields = (criteria or "").split(":")
+    if len(fields) < 5:
+        return ("", "", "")
+    return (fields[2], fields[3], fields[4])
+
+
+def cpe_applies_to(
+    cpes: tuple[str, ...],
+    platforms: tuple[str, ...],
+    vendor: str,
+    cpe_product: str,
+    platform: str,
+) -> bool:
+    """Is this advisory about our product, on our operating system?
+
+    NVD attaches an advisory to a CPE name, but the advisory itself may be scoped to a
+    different vendor or distribution: CVE-2008-3844 is "OpenSSH" as shipped in RHEL 4/5,
+    and it matches a `cpe:a:openbsd:openssh:8.9p1` query without being a risk on Ubuntu.
+    An advisory with no CPE data (the bundled database) is always accepted.
+    """
+    if not cpes:
+        return True
+
+    app_cpes = [cpe for cpe in cpes if _cpe_parts(cpe)[0] == "a"]
+    os_cpes = [cpe for cpe in cpes if _cpe_parts(cpe)[0] == "o"]
+
+    if app_cpes:
+        product_match = False
+        for cpe in app_cpes:
+            _, cpe_vendor, cpe_name = _cpe_parts(cpe)
+            if cpe_name in (cpe_product, "*", "-") or (cpe_vendor == vendor and cpe_name == cpe_product):
+                product_match = True
+                break
+        if not product_match:
+            return False
+
+    if not os_cpes:
+        return True
+    os_platforms = {DISTRO_PLATFORMS.get(_cpe_parts(cpe)[1], "") for cpe in os_cpes}
+    os_platforms.discard("")
+    declared = set(platforms) | os_platforms
+    if not declared:
+        return True
+    if not platform:
+        # No distribution in the banner: keep the advisory, but it cannot be narrowed.
+        return True
+    if platform == "linux":
+        return bool(declared & LINUX_PLATFORMS)
+    return platform in declared
 
 
 def severity_from_cvss(score: float | None) -> Severity:
@@ -363,11 +470,40 @@ def _write_nvd_cache(cache: dict[str, Any]) -> None:
         pass
 
 
+def _nvd_configuration_cpes(cve_obj: dict[str, Any]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """CPE criteria and the OS platforms an NVD entry's configurations name."""
+    cpes: list[str] = []
+    platforms: set[str] = set()
+    configurations = cve_obj.get("configurations")
+    if not isinstance(configurations, list):
+        return ((), ())
+    for config in configurations:
+        if not isinstance(config, dict):
+            continue
+        for node in config.get("nodes", []) or []:
+            if not isinstance(node, dict):
+                continue
+            for match in node.get("cpeMatch", []) or []:
+                if not isinstance(match, dict):
+                    continue
+                criteria = str(match.get("criteria", ""))
+                if not criteria.startswith("cpe:2.3:"):
+                    continue
+                cpes.append(criteria)
+                part, vendor, _ = _cpe_parts(criteria)
+                if part == "o":
+                    platform = DISTRO_PLATFORMS.get(vendor, "")
+                    if platform:
+                        platforms.add(platform)
+    return (tuple(dict.fromkeys(cpes)), tuple(sorted(platforms)))
+
+
 def query_nvd_cpe_live(
     product: str,
     version: str,
     timeout: float = 4.5,
     warnings_out: list[str] | None = None,
+    platform: str = "",
 ) -> list[ServiceAdvisory]:
     """Query the live NIST NVD REST API v2.0 by exact CPE 2.3 name for `(product, version)`."""
     if not product or not version:
@@ -384,7 +520,11 @@ def query_nvd_cpe_live(
     now = time.time()
     cache = _read_nvd_cache()
     cached_entry = cache.get(cpe_uri)
-    if isinstance(cached_entry, dict) and (now - float(cached_entry.get("ts", 0))) < CACHE_TTL_SECONDS:
+    if (
+        isinstance(cached_entry, dict)
+        and cached_entry.get("v") == NVD_CACHE_VERSION
+        and (now - float(cached_entry.get("ts", 0))) < CACHE_TTL_SECONDS
+    ):
         raw_items = cached_entry.get("items", [])
     else:
         url = (
@@ -429,9 +569,18 @@ def query_nvd_cpe_live(
                             cvss_val = float(cvss_data["baseScore"])
                             break
 
-            raw_items.append({"cve": cve_id, "cvss": cvss_val, "desc": desc_en[:240]})
+            cpes, platforms = _nvd_configuration_cpes(cve_obj)
+            raw_items.append(
+                {
+                    "cve": cve_id,
+                    "cvss": cvss_val,
+                    "desc": desc_en[:240],
+                    "cpes": list(cpes),
+                    "platforms": list(platforms),
+                }
+            )
 
-        cache[cpe_uri] = {"ts": now, "items": raw_items}
+        cache[cpe_uri] = {"ts": now, "v": NVD_CACHE_VERSION, "items": raw_items}
         _write_nvd_cache(cache)
 
     advisories: list[ServiceAdvisory] = []
@@ -441,6 +590,11 @@ def query_nvd_cpe_live(
         score = _opt_float(it.get("cvss"))
         cve_id = str(it.get("cve", ""))
         desc = str(it.get("desc", ""))
+        cpes = tuple(str(c) for c in it.get("cpes", []) or ())
+        platforms = tuple(str(p) for p in it.get("platforms", []) or ())
+        if not cpe_applies_to(cpes, platforms, vendor, cpe_prod, platform):
+            # The advisory is scoped to another product or another distribution.
+            continue
         advisories.append(
             ServiceAdvisory(
                 product=product,
@@ -453,6 +607,8 @@ def query_nvd_cpe_live(
                     f"2. Review official advisory details at https://nvd.nist.gov/vuln/detail/{cve_id} and restrict network access."
                 ),
                 source="nvd-live",
+                cpes=cpes,
+                platforms=platforms,
             )
         )
     return advisories

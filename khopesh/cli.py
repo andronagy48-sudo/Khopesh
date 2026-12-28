@@ -205,6 +205,15 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Maximum hosts allowed in a CIDR scan (default: {MAX_HOSTS_PER_SCAN})",
     )
     net_p.add_argument("--offline", action="store_true", help="Disable live NIST NVD & EPSS API queries")
+    net_p.add_argument(
+        "--assume-vendor-patched",
+        action="store_true",
+        help=(
+            "Treat services whose banner carries a distribution revision (e.g. `Ubuntu-3ubuntu0.15`) as already "
+            "patched and skip their CVE findings. Off by default: without it those findings are reported at "
+            "MEDIUM confidence with a note to confirm against the vendor advisory"
+        ),
+    )
     _add_report_args(net_p)
 
     # 2b. CVE Database Statistics & Intelligence Sources
@@ -276,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
                     timeout=args.timeout,
                     offline=args.offline,
                     max_hosts=args.max_hosts,
+                    assume_vendor_patched=getattr(args, "assume_vendor_patched", False),
                 )
             except ValueError as exc:
                 print(f"Error: {exc}", file=sys.stderr)
@@ -326,6 +336,7 @@ def main(argv: list[str] | None = None) -> int:
                 max_workers=max(1, args.workers),
                 offline=args.offline,
                 max_hosts=args.max_hosts,
+                assume_vendor_patched=args.assume_vendor_patched,
             )
         except ValueError as exc:
             print(f"Error: {exc}", file=sys.stderr)
