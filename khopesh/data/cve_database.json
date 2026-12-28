@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0.0",
-  "generated_at": "2026-12-21T04:56:18Z",
+  "generated_at": "2026-12-28T12:55:11Z",
   "provenance": "authoritative",
   "sources": {
     "network_services": "NIST NVD CVE API 2.0 (virtualMatchString per CPE)",
@@ -21032,15 +21032,10 @@
       "severity": "HIGH",
       "title": "Out-of-bounds Write vulnerability in Apache HTTP Server's mod_proxy_html with crafted HTTP response bodies.",
       "source": "nvd",
-      "ranges": [
-        {
-          "introduced": "2.4.0",
-          "introduced_exclusive": false,
-          "fixed": "2.4.69",
-          "last_affected": null
-        }
-      ],
-      "versions": []
+      "ranges": [],
+      "versions": [
+        "2.4.68"
+      ]
     },
     {
       "product": "Apache httpd",
@@ -56657,6 +56652,41 @@
     },
     {
       "product": "MongoDB",
+      "cve": "CVE-2026-103965",
+      "cvss": 5.3,
+      "severity": "MEDIUM",
+      "title": "An issue in MongoDB Server's aggregation framework can cause certain constant values to be handled incorrectly during internal query rewriting.",
+      "source": "nvd",
+      "ranges": [
+        {
+          "introduced": "7.0.0",
+          "introduced_exclusive": false,
+          "fixed": "7.0.45",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.0.0",
+          "introduced_exclusive": false,
+          "fixed": "8.0.34",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.3.0",
+          "introduced_exclusive": false,
+          "fixed": "8.3.13",
+          "last_affected": null
+        },
+        {
+          "introduced": "9.0.0",
+          "introduced_exclusive": false,
+          "fixed": "9.0.4",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "product": "MongoDB",
       "cve": "CVE-2026-104004",
       "cvss": 7.1,
       "severity": "HIGH",
@@ -56798,6 +56828,245 @@
       "title": "A use-after-free issue exists in MongoDB\u2019s SBE (Slot-Based Execution) implementation of a window function accumulator used by certain $setWindowFields aggregation pipelines.",
       "source": "nvd",
       "ranges": [
+        {
+          "introduced": "8.3.0",
+          "introduced_exclusive": false,
+          "fixed": "8.3.16",
+          "last_affected": null
+        },
+        {
+          "introduced": "9.0.0",
+          "introduced_exclusive": false,
+          "fixed": "9.0.7",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "product": "MongoDB",
+      "cve": "CVE-2026-120804",
+      "cvss": 8.2,
+      "severity": "HIGH",
+      "title": "A flaw exists in the server-side SSPI Kerberos authentication handler on Windows Enterprise builds of MongoDB.",
+      "source": "nvd",
+      "ranges": [
+        {
+          "introduced": "7.0.0",
+          "introduced_exclusive": false,
+          "fixed": "7.0.48",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.0.0",
+          "introduced_exclusive": false,
+          "fixed": "8.0.37",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.3.0",
+          "introduced_exclusive": false,
+          "fixed": "8.3.16",
+          "last_affected": null
+        },
+        {
+          "introduced": "9.0.0",
+          "introduced_exclusive": false,
+          "fixed": "9.0.7",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "product": "MongoDB",
+      "cve": "CVE-2026-120805",
+      "cvss": 2.3,
+      "severity": "LOW",
+      "title": "In MongoDB Server, an authenticated user with insert privileges on a collection could craft a command with specially constructed encryption-related parameters to redirect intern...",
+      "source": "nvd",
+      "ranges": [
+        {
+          "introduced": "7.0.0",
+          "introduced_exclusive": false,
+          "fixed": "7.0.48",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.0.0",
+          "introduced_exclusive": false,
+          "fixed": "8.0.37",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.3.0",
+          "introduced_exclusive": false,
+          "fixed": "8.3.16",
+          "last_affected": null
+        },
+        {
+          "introduced": "9.0.0",
+          "introduced_exclusive": false,
+          "fixed": "9.0.7",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "product": "MongoDB",
+      "cve": "CVE-2026-120806",
+      "cvss": 7.0,
+      "severity": "HIGH",
+      "title": "A flaw in MongoDB Server's user management commands may lead to incomplete cleanup of role authorization data when roles are dropped from a database.",
+      "source": "nvd",
+      "ranges": [
+        {
+          "introduced": "7.0.0",
+          "introduced_exclusive": false,
+          "fixed": "7.0.48",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.0.0",
+          "introduced_exclusive": false,
+          "fixed": "8.0.37",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.3.0",
+          "introduced_exclusive": false,
+          "fixed": "8.3.16",
+          "last_affected": null
+        },
+        {
+          "introduced": "9.0.0",
+          "introduced_exclusive": false,
+          "fixed": "9.0.7",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "product": "MongoDB",
+      "cve": "CVE-2026-120807",
+      "cvss": 7.5,
+      "severity": "HIGH",
+      "title": "A flaw in MongoDB\u2019s X.509 cluster-membership authentication guard could allow a holder of a cluster-member certificate to gain elevated internal privileges when a specific deplo...",
+      "source": "nvd",
+      "ranges": [
+        {
+          "introduced": "7.0.0",
+          "introduced_exclusive": false,
+          "fixed": "7.0.48",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.0.0",
+          "introduced_exclusive": false,
+          "fixed": "8.0.37",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.3.0",
+          "introduced_exclusive": false,
+          "fixed": "8.3.16",
+          "last_affected": null
+        },
+        {
+          "introduced": "9.0.0",
+          "introduced_exclusive": false,
+          "fixed": "9.0.7",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "product": "MongoDB",
+      "cve": "CVE-2026-120808",
+      "cvss": 9.1,
+      "severity": "CRITICAL",
+      "title": "An issue exists in MongoDB's macOS TLS client implementation where certificate chain-of-trust validation is bypassed for outbound connections to IPv6-addressed peers.",
+      "source": "nvd",
+      "ranges": [
+        {
+          "introduced": "7.0.0",
+          "introduced_exclusive": false,
+          "fixed": "7.0.48",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.0.0",
+          "introduced_exclusive": false,
+          "fixed": "8.0.37",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.3.0",
+          "introduced_exclusive": false,
+          "fixed": "8.3.16",
+          "last_affected": null
+        },
+        {
+          "introduced": "9.0.0",
+          "introduced_exclusive": false,
+          "fixed": "9.0.7",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "product": "MongoDB",
+      "cve": "CVE-2026-120809",
+      "cvss": 6.1,
+      "severity": "MEDIUM",
+      "title": "A use-after-free read issue exists in MongoDB\u2019s SBE (Slot-Based Execution) engine when processing aggregation pipelines with $unwind on time-series collections.",
+      "source": "nvd",
+      "ranges": [
+        {
+          "introduced": "8.0.0",
+          "introduced_exclusive": false,
+          "fixed": "8.0.37",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.3.0",
+          "introduced_exclusive": false,
+          "fixed": "8.3.16",
+          "last_affected": null
+        },
+        {
+          "introduced": "9.0.0",
+          "introduced_exclusive": false,
+          "fixed": "9.0.7",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "product": "MongoDB",
+      "cve": "CVE-2026-120810",
+      "cvss": 7.1,
+      "severity": "HIGH",
+      "title": "An issue in MongoDB server\u2019s aggregation framework allows an authenticated user with read privileges to cause a denial of service by sending specially crafted aggregate commands...",
+      "source": "nvd",
+      "ranges": [
+        {
+          "introduced": "7.0.0",
+          "introduced_exclusive": false,
+          "fixed": "7.0.48",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.0.0",
+          "introduced_exclusive": false,
+          "fixed": "8.0.37",
+          "last_affected": null
+        },
         {
           "introduced": "8.3.0",
           "introduced_exclusive": false,
@@ -59719,6 +59988,41 @@
         "9.0.0alpha1",
         "9.1.0alpha0"
       ]
+    },
+    {
+      "product": "MongoDB",
+      "cve": "CVE-2026-96297",
+      "cvss": 6.0,
+      "severity": "MEDIUM",
+      "title": "Use of freed memory in the aggregation feature of MongoDB Server can cause the server to read data from a memory area after it has been released.",
+      "source": "nvd",
+      "ranges": [
+        {
+          "introduced": "7.0.0",
+          "introduced_exclusive": false,
+          "fixed": "7.0.45",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.0.0",
+          "introduced_exclusive": false,
+          "fixed": "8.0.34",
+          "last_affected": null
+        },
+        {
+          "introduced": "8.3.0",
+          "introduced_exclusive": false,
+          "fixed": "8.3.13",
+          "last_affected": null
+        },
+        {
+          "introduced": "9.0.0",
+          "introduced_exclusive": false,
+          "fixed": "9.0.2",
+          "last_affected": null
+        }
+      ],
+      "versions": []
     },
     {
       "product": "MongoDB",
@@ -98886,14 +99190,13 @@
         {
           "introduced": "8.6",
           "introduced_exclusive": false,
-          "fixed": null,
-          "last_affected": "9.8"
+          "fixed": "9.8",
+          "last_affected": null
         }
       ],
       "versions": [
         "4.4",
-        "8.5p1",
-        "8.6"
+        "8.5p1"
       ]
     },
     {
@@ -178749,7 +179052,7 @@
       "source": "osv",
       "ranges": [
         {
-          "introduced": "24.3.0",
+          "introduced": "24.1.1",
           "introduced_exclusive": false,
           "fixed": "26.3.1",
           "last_affected": null
@@ -195840,6 +196143,28 @@
     {
       "ecosystem": "PyPI",
       "package": "gradio",
+      "cve": "CVE-2026-134825",
+      "osv_id": "GHSA-4cx6-qfwr-9vfq",
+      "aliases": [
+        "CVE-2026-134825"
+      ],
+      "cvss": null,
+      "severity": "HIGH",
+      "summary": "Gradio run-history endpoints can use the operator's Hugging Face token through a forged Host header",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": "6.27.0",
+          "introduced_exclusive": false,
+          "fixed": "6.32.0",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "gradio",
       "cve": "CVE-2024-47868",
       "osv_id": "GHSA-4q3c-cj7g-jcwf",
       "aliases": [
@@ -203969,6 +204294,29 @@
     {
       "ecosystem": "PyPI",
       "package": "mlflow",
+      "cve": "CVE-2026-150441",
+      "osv_id": "GHSA-28fh-3wp4-rx6v",
+      "aliases": [
+        "BIT-mlflow-2026-150441",
+        "CVE-2026-150441"
+      ],
+      "cvss": null,
+      "severity": "HIGH",
+      "summary": "MLflow has authorization bypass through writable mlflow.artifactLocation trace tag",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": "3.7.0",
+          "introduced_exclusive": false,
+          "fixed": "3.18.0",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "mlflow",
       "cve": "CVE-2026-8147",
       "osv_id": "GHSA-2cm6-r77w-6g96",
       "aliases": [
@@ -205487,6 +205835,28 @@
           "introduced_exclusive": false,
           "fixed": null,
           "last_affected": "2.13.2"
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "mlflow",
+      "cve": "CVE-2026-96775",
+      "osv_id": "GHSA-q5f3-5gj6-hmj7",
+      "aliases": [
+        "CVE-2026-96775"
+      ],
+      "cvss": null,
+      "severity": "HIGH",
+      "summary": "MLflow: DSPy non-pkl model loading bypasses the pickle deserialization control",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": "3.9.0",
+          "introduced_exclusive": false,
+          "fixed": "3.13.0",
+          "last_affected": null
         }
       ],
       "versions": []
@@ -211608,6 +211978,52 @@
     {
       "ecosystem": "PyPI",
       "package": "orjson",
+      "cve": "CVE-2026-111182",
+      "osv_id": "GHSA-8w9h-qcf8-jg86",
+      "aliases": [
+        "CVE-2026-111182",
+        "PYSEC-2026-4403"
+      ],
+      "cvss": null,
+      "severity": "HIGH",
+      "summary": "orjson can reuse the wrong JSON object key after a hash collision",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": "2.0.10",
+          "introduced_exclusive": false,
+          "fixed": null,
+          "last_affected": "3.13.0"
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "orjson",
+      "cve": "CVE-2026-111186",
+      "osv_id": "GHSA-gxwc-9pfr-x84p",
+      "aliases": [
+        "CVE-2026-111186",
+        "PYSEC-2026-4404"
+      ],
+      "cvss": null,
+      "severity": "HIGH",
+      "summary": "orjson: Heap buffer overflow in orjson.dumps() when serializing strings followed by numbers",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": "3.12.0",
+          "introduced_exclusive": false,
+          "fixed": null,
+          "last_affected": "3.13.0"
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "orjson",
       "cve": "CVE-2025-67221",
       "osv_id": "GHSA-hx9q-6w63-j58v",
       "aliases": [
@@ -211647,6 +212063,52 @@
           "introduced_exclusive": false,
           "fixed": "3.9.15",
           "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "orjson",
+      "cve": "CVE-2026-120506",
+      "osv_id": "GHSA-x24x-6cph-g679",
+      "aliases": [
+        "CVE-2026-120506",
+        "PYSEC-2026-4406"
+      ],
+      "cvss": null,
+      "severity": "CRITICAL",
+      "summary": "orjson: compact serializer can write past the output buffer when closing nested arrays",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": "3.10.6",
+          "introduced_exclusive": false,
+          "fixed": null,
+          "last_affected": "3.13.0"
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "orjson",
+      "cve": "CVE-2026-111189",
+      "osv_id": "GHSA-xx49-6mph-j9xm",
+      "aliases": [
+        "CVE-2026-111189",
+        "PYSEC-2026-4405"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "orjson: Use-after-free in orjson.loads() when decoding a released memoryview",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": "3.5.0",
+          "introduced_exclusive": false,
+          "fixed": null,
+          "last_affected": "3.13.0"
         }
       ],
       "versions": []
@@ -214490,6 +214952,28 @@
           "introduced_exclusive": false,
           "fixed": "13.0.0",
           "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "pillow",
+      "cve": "CVE-2026-137940",
+      "osv_id": "GHSA-rr9w-vmjp-9cg9",
+      "aliases": [
+        "CVE-2026-137940"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "Pillow: ImageMath integer division and modulo can trigger a hardware exception",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": null,
+          "last_affected": "13.0.0"
         }
       ],
       "versions": []
@@ -221547,6 +222031,28 @@
     {
       "ecosystem": "PyPI",
       "package": "pypdf",
+      "cve": "CVE-2026-150312",
+      "osv_id": "GHSA-vxwm-8m4v-3m2w",
+      "aliases": [
+        "CVE-2026-150312"
+      ],
+      "cvss": null,
+      "severity": "HIGH",
+      "summary": "pypdf allows excessive memory use through crafted CMap entries",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "7.2.0",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "pypdf",
       "cve": "CVE-2026-103000",
       "osv_id": "GHSA-w23x-9jrw-r45c",
       "aliases": [
@@ -224858,8 +225364,8 @@
         {
           "introduced": "0.7",
           "introduced_exclusive": false,
-          "fixed": null,
-          "last_affected": "2.15.2"
+          "fixed": "2.20.0",
+          "last_affected": null
         }
       ],
       "versions": []
@@ -225893,6 +226399,28 @@
           "introduced": "0.1.15",
           "introduced_exclusive": false,
           "fixed": "0.4.4",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "sqlparse",
+      "cve": "CVE-2026-112307",
+      "osv_id": "GHSA-xmww-55xg-h3vc",
+      "aliases": [
+        "CVE-2026-112307"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "sqlparse: Generated PHP snippets allow code injection through unescaped `$` interpolation",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "0.6.1",
           "last_affected": null
         }
       ],
@@ -261972,6 +262500,28 @@
     {
       "ecosystem": "PyPI",
       "package": "transformers",
+      "cve": "CVE-2026-145808",
+      "osv_id": "GHSA-p9cj-vqc4-6qf6",
+      "aliases": [
+        "CVE-2026-145808"
+      ],
+      "cvss": null,
+      "severity": "HIGH",
+      "summary": "Transformers: serve model-pin bypass allows arbitrary model loading and conditional code execution",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "5.25.0",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "PyPI",
+      "package": "transformers",
       "cve": "CVE-2025-3777",
       "osv_id": "GHSA-phhr-52qp-3mj4",
       "aliases": [
@@ -267397,6 +267947,34 @@
     {
       "ecosystem": "npm",
       "package": "axios",
+      "cve": "CVE-2026-144616",
+      "osv_id": "GHSA-26pv-57r2-4g6r",
+      "aliases": [
+        "CVE-2026-144616"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "Axios: allowAbsoluteUrls bypass can redirect requests from a slash-only baseURL",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "0.36.0",
+          "last_affected": null
+        },
+        {
+          "introduced": "1.0.0",
+          "introduced_exclusive": false,
+          "fixed": "1.22.0",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "npm",
+      "package": "axios",
       "cve": "CVE-2026-44494",
       "osv_id": "GHSA-35jp-ww65-95wh",
       "aliases": [
@@ -267805,6 +268383,28 @@
           "introduced": "1.15.2",
           "introduced_exclusive": false,
           "fixed": "1.16.0",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "npm",
+      "package": "axios",
+      "cve": "CVE-2026-139876",
+      "osv_id": "GHSA-6746-99mh-37fc",
+      "aliases": [
+        "CVE-2026-139876"
+      ],
+      "cvss": null,
+      "severity": "HIGH",
+      "summary": "axios: Prototype-polluted unsubscribe causes an uncaught exception in fetch signal cleanup",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": "1.7.6",
+          "introduced_exclusive": false,
+          "fixed": "1.21.0",
           "last_affected": null
         }
       ],
@@ -271209,7 +271809,7 @@
       "source": "osv",
       "ranges": [
         {
-          "introduced": null,
+          "introduced": "14.0.0",
           "introduced_exclusive": false,
           "fixed": "14.0.6",
           "last_affected": null
@@ -271329,7 +271929,7 @@
       "source": "osv",
       "ranges": [
         {
-          "introduced": "4.0.0",
+          "introduced": "3.0.0",
           "introduced_exclusive": false,
           "fixed": "4.7.9",
           "last_affected": null
@@ -271351,7 +271951,7 @@
       "source": "osv",
       "ranges": [
         {
-          "introduced": "4.0.0",
+          "introduced": "3.0.0",
           "introduced_exclusive": false,
           "fixed": "4.7.9",
           "last_affected": null
@@ -271751,7 +272351,7 @@
       "source": "osv",
       "ranges": [
         {
-          "introduced": "4.0.0",
+          "introduced": "3.0.0",
           "introduced_exclusive": false,
           "fixed": "4.7.9",
           "last_affected": null
@@ -271773,7 +272373,7 @@
       "source": "osv",
       "ranges": [
         {
-          "introduced": "4.0.0",
+          "introduced": null,
           "introduced_exclusive": false,
           "fixed": "4.7.9",
           "last_affected": null
@@ -271795,7 +272395,7 @@
       "source": "osv",
       "ranges": [
         {
-          "introduced": "4.0.0",
+          "introduced": null,
           "introduced_exclusive": false,
           "fixed": "4.7.10",
           "last_affected": null
@@ -272815,6 +273415,28 @@
           "introduced_exclusive": false,
           "fixed": "2.16.3",
           "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "npm",
+      "package": "koa",
+      "cve": "CVE-2026-142247",
+      "osv_id": "GHSA-hmmp-q352-cg4j",
+      "aliases": [
+        "CVE-2026-142247"
+      ],
+      "cvss": null,
+      "severity": "LOW",
+      "summary": "Koa: Host header validation bypass can poison generated URLs",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": null,
+          "last_affected": "3.3.0"
         }
       ],
       "versions": []
@@ -273919,6 +274541,7 @@
       "cve": "CVE-2026-142595",
       "osv_id": "GHSA-25v4-hrwm-qj9f",
       "aliases": [
+        "BIT-mongoose-2026-142595",
         "CVE-2026-142595"
       ],
       "cvss": null,
@@ -273959,6 +274582,7 @@
       "cve": "CVE-2026-142597",
       "osv_id": "GHSA-5554-xpxf-j3jr",
       "aliases": [
+        "BIT-mongoose-2026-142597",
         "CVE-2026-142597"
       ],
       "cvss": null,
@@ -273969,8 +274593,8 @@
         {
           "introduced": null,
           "introduced_exclusive": false,
-          "fixed": null,
-          "last_affected": "6.13.13"
+          "fixed": "6.13.13",
+          "last_affected": null
         },
         {
           "introduced": "7.0.0-rc0",
@@ -274391,6 +275015,7 @@
       "cve": "CVE-2026-142608",
       "osv_id": "GHSA-rxm2-55pg-68q6",
       "aliases": [
+        "BIT-mongoose-2026-142608",
         "CVE-2026-142608"
       ],
       "cvss": null,
@@ -274530,6 +275155,7 @@
       "cve": "CVE-2026-142596",
       "osv_id": "GHSA-xfcm-rmv3-crmq",
       "aliases": [
+        "BIT-mongoose-2026-142596",
         "CVE-2026-142596"
       ],
       "cvss": null,
@@ -280743,6 +281369,28 @@
           "introduced": null,
           "introduced_exclusive": false,
           "fixed": "1.4.3",
+          "last_affected": null
+        }
+      ],
+      "versions": []
+    },
+    {
+      "ecosystem": "npm",
+      "package": "sanitize-html",
+      "cve": "CVE-2026-145156",
+      "osv_id": "GHSA-8g6g-w2rq-xcmc",
+      "aliases": [
+        "CVE-2026-145156"
+      ],
+      "cvss": null,
+      "severity": "MEDIUM",
+      "summary": "sanitize-html: SMIL attributeName extra-colon bypass (e.g. \"xlink:href:x\") allows javascript: URI injection (XSS); incomplete fix of GHSA-374f-7chj-9948",
+      "source": "osv",
+      "ranges": [
+        {
+          "introduced": null,
+          "introduced_exclusive": false,
+          "fixed": "2.18.2",
           "last_affected": null
         }
       ],
