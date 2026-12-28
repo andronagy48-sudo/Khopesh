@@ -37,7 +37,7 @@ output looks like this:
 
 ```text
 ======================================================================
-  Khopesh (khopesh-sec) v1.3.0 — Multi-Engine Vulnerability Assessment
+  Khopesh (khopesh-sec) v1.4.0 — Multi-Engine Vulnerability Assessment
 ======================================================================
   Target        : examples/vulnerable-app
   Engines       : CICD, CONFIG, PCAP, SAST, SCA, SECRETS
@@ -53,15 +53,17 @@ output looks like this:
              How to Close / Fix:
                Upgrade `pyyaml` to version `5.4` or newer.
 
-  [CRITICAL] KHOPESH-SAST-006 [CWE-89] Potential SQL Injection via dynamic query string
+  [CRITICAL] KHOPESH-SAST-006 [CWE-89] SQL injection via a tainted query string
              at app.py:15
              | return conn.execute(query).fetchall()
+             Data flow: parameter `username` of `find_user()` (app.py:12) -> conn.execute() argument (app.py:15)
              How to Close / Fix:
-               Use parameterized queries (`cursor.execute('SELECT * FROM users WHERE id = ?', (user_id,))`).
+               Use parameterised queries (`cursor.execute('SELECT * FROM users WHERE id = ?', (user_id,))`).
 
   [CRITICAL] KHOPESH-SAST-001 [CWE-95] Dangerous dynamic code execution via eval()
              at app.py:35
              | return eval(expression)
+             Data flow: parameter `expression` of `evaluate()` (app.py:33) -> eval() argument (app.py:35)
              How to Close / Fix:
                Replace `eval()` with `ast.literal_eval()` for safe data parsing or explicit dispatch tables.
 
