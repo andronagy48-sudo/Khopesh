@@ -352,3 +352,92 @@ def test_return_value_taint_survives_a_variable_assignment(tmp_path: Path) -> No
     )
     assert rules(out["app.py"]) == ["KHOPESH-SAST-006"]
     assert [step["kind"] for step in out["app.py"][0].dataflow] == ["source", "call", "return", "sink"]
+
+
+def test_class_attribute_keeps_the_path_from_the_constructor(tmp_path: Path) -> None:
+    out = scan(
+        tmp_path,
+        {
+            "runner.py": (
+                "import os\n"
+                "\n"
+                "class Runner:\n"
+                "    def __init__(self, cmd):\n"
+                "        self.cmd = cmd\n"
+                "\n"
+                "    def run(self):\n"
+                "        return os.system(self.cmd)\n"
+                "\n"
+                "class Safe:\n"
+                "    def __init__(self):\n"
+                "        self.cmd = 'ls -la'\n"
+                "\n"
+                "    def run(self):\n"
+                "        return os.system(self.cmd)\n"
+            )
+        },
+    )
+    findings = out["runner.py"]
+    assert rules(findings) == ["KHOPESH-SAST-002"]
+    assert findings[0].line == 8
+    labels = [str(step["label"]) for step in findings[0].dataflow]
+    assert any("__init__" in label for label in labels)
+    assert any("self.cmd" in label for label in labels)
+
+
+def test_dict_keys_are_tracked_separately(tmp_path: Path) -> None:
+    out = scan(
+        tmp_path,
+        {
+            "app.py": (
+                "import os\n"
+                "from flask import request\n"
+                "\n"
+                "def run():\n"
+                "    commands = {'safe': 'ls -la', 'user': f'cat {request.args[\"f\"]}'}\n"
+                "    os.system(commands['safe'])\n"
+                "    os.system(commands['user'])\n"
+            )
+        },
+    )
+    findings = out["app.py"]
+    assert rules(findings) == ["KHOPESH-SAST-002"]
+    assert findings[0].line == 7
+
+
+def test_compiled_request_source_is_reported_and_a_config_file_is_not(tmp_path: Path) -> None:
+    out = scan(
+        tmp_path,
+        {
+            "app.py": (
+                "from flask import request\n"
+                "\n"
+                "def from_request():\n"
+                "    exec(compile(request.args['code'], '<x>', 'exec'))\n"
+                "\n"
+                "def from_config(path):\n"
+                "    with open(path) as f:\n"
+                "        exec(compile(f.read(), path, 'exec'), {})\n"
+            )
+        },
+    )
+    findings = out["app.py"]
+    assert rules(findings) == ["KHOPESH-SAST-001"]
+    assert findings[0].line == 4
+    assert findings[0].confidence == "HIGH"
+
+
+def test_weak_paths_report_at_low_confidence(tmp_path: Path) -> None:
+    files = {
+        "config.py": (
+            "import os\n"
+            "import pickle\n"
+            "\n"
+            "def load():\n"
+            "    with open(os.environ['CACHE'], 'rb') as f:\n"
+            "        return pickle.load(f)\n"
+        )
+    }
+    weak = scan(tmp_path, files, include_weak=True)["config.py"]
+    deserialize = [f for f in weak if f.rule_id == "KHOPESH-SAST-004"]
+    assert deserialize and deserialize[0].confidence == "LOW"

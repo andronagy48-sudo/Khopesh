@@ -775,7 +775,10 @@ class ProjectIndex:
 class _Frame:
     """Per-function analysis state: the environment and what was seen in it."""
 
-    __slots__ = ("module", "info", "env", "returns", "aliases", "param_types", "file", "name")
+    __slots__ = (
+        "module", "info", "env", "returns", "aliases", "param_types", "file", "name",
+        "attr_taints", "item_taints",
+    )
 
     def __init__(
         self,
@@ -784,6 +787,7 @@ class _Frame:
         env: dict[str, Taint],
         param_types: dict[str, str],
         name: str,
+        attr_taints: dict[str, dict[str, Taint]] | None = None,
     ) -> None:
         self.module = module
         self.info = info
@@ -793,6 +797,10 @@ class _Frame:
         self.file = module.rel
         self.returns: list[Taint] = []
         self.aliases: dict[str, str] = {}
+        #: Field-sensitive state: base name -> attribute -> taint (`self.command`, `cfg.path`).
+        self.attr_taints: dict[str, dict[str, Taint]] = attr_taints if attr_taints is not None else {}
+        #: Dict/list keys with a literal key -> taint; `"*"` holds the taint of unknown keys.
+        self.item_taints: dict[str, dict[str, Taint]] = {}
 
 
 def _annotation_tokens(text: str) -> set[str]:
@@ -839,12 +847,19 @@ class TaintAnalyzer:
         self._analysed: set[str] = set()
         self._analyses = 0
         self._findings: dict[tuple[str, str, int], Finding] = {}
+        #: Attribute taint per class, shared by every method of that class.
+        self._class_attrs: dict[str, dict[str, Taint]] = {}
 
     # -- driver -----------------------------------------------------------
 
     def run(self) -> None:
         for module in self.index.modules.values():
             self._analyze_module_level(module)
+        # Constructors first: they are where a class's fields get their values, and
+        # every other method reads those fields.
+        for module in self.index.modules.values():
+            for info in module.methods.get("__init__", []):
+                self._analyze_function(info, {param: self._default_param_taint(info, param) for param in info.params})
         functions = self.index.all_functions()
         for info in functions:
             if not self.index.has_callers(info):
@@ -902,7 +917,12 @@ class TaintAnalyzer:
             for param, annotation in info.param_annotations.items()
             if _annotation_tokens(annotation) and _looks_like_class(annotation)
         }
-        frame = _Frame(info.module, info, applied, param_types, info.qualname)
+        attr_taints = (
+            {"self": self._class_attrs.setdefault(f"{info.module.rel}::{info.class_name}", {})}
+            if info.class_name
+            else None
+        )
+        frame = _Frame(info.module, info, applied, param_types, info.qualname, attr_taints)
         self._exec_block(info.node.body, frame)
         self._active.discard(info.key)
         result = Taint()
@@ -933,6 +953,8 @@ class TaintAnalyzer:
             taint = self._eval(stmt.value, frame)
             for target in stmt.targets:
                 self._bind(target, taint, frame)
+            if isinstance(stmt.value, ast.Dict):
+                self._bind_dict_literal(stmt.targets, stmt.value, frame)
             self._track_alias(stmt.targets, stmt.value, frame)
         elif isinstance(stmt, ast.AnnAssign):
             if stmt.value is not None:
@@ -1036,9 +1058,34 @@ class TaintAnalyzer:
                 self._bind(elt, taint, frame)
         elif isinstance(target, ast.Starred):
             self._bind(target.value, taint, frame)
-        elif isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name):
-            name = target.value.id
-            frame.env[name] = frame.env[name].merge(taint) if name in frame.env else taint
+        elif isinstance(target, ast.Attribute):
+            base = dotted_name(target.value)
+            if base:
+                frame.attr_taints.setdefault(base, {})[target.attr] = taint
+        elif isinstance(target, ast.Subscript):
+            base = dotted_name(target.value)
+            key = _const_key(target.slice)
+            if base and key is not None:
+                fields = frame.item_taints.setdefault(base, {})
+                fields[key] = taint
+                fields["*"] = fields.get("*", Taint()).merge(taint)
+            elif isinstance(target.value, ast.Name):
+                name = target.value.id
+                frame.env[name] = frame.env[name].merge(taint) if name in frame.env else taint
+
+    def _bind_dict_literal(self, targets: Sequence[ast.AST], node: ast.Dict, frame: _Frame) -> None:
+        """`d = {"cmd": tainted, "safe": clean}` keeps the two keys apart."""
+        for target in targets:
+            if not isinstance(target, ast.Name):
+                continue
+            fields = frame.item_taints.setdefault(target.id, {})
+            for key_node, value_node in zip(node.keys, node.values, strict=False):
+                if key_node is None:
+                    continue
+                key = _const_key(key_node)
+                if key is None:
+                    continue
+                fields[key] = self._eval(value_node, frame)
 
     def _track_alias(self, targets: Sequence[ast.AST], value: ast.AST, frame: _Frame) -> None:
         if not isinstance(value, (ast.Name, ast.Attribute)):
@@ -1105,12 +1152,27 @@ class TaintAnalyzer:
             source = _match_source(resolved)
             if source is not None:
                 return Taint(source.level, (Step("source", frame.file, node.lineno, source.label),))
+            base = dotted_name(node.value)
+            if base:
+                fields = frame.attr_taints.get(base)
+                if fields is not None and node.attr in fields:
+                    return fields[node.attr].push("field", frame.file, node.lineno, f"attribute `{base}.{node.attr}`")
             return self._eval(node.value, frame)
         if isinstance(node, ast.Subscript):
             resolved = resolve_dotted(frame.module, dotted_name(node.value))
             source = _match_source(resolved)
             if source is not None:
                 return Taint(source.level, (Step("source", frame.file, node.lineno, f"{source.label}[...]"),))
+            base = dotted_name(node.value)
+            if base:
+                fields = frame.item_taints.get(base)
+                if fields is not None:
+                    key = _const_key(node.slice)
+                    if key is not None and key in fields:
+                        return fields[key]
+                    unknown = fields.get("*")
+                    if unknown is not None:
+                        return unknown
             return self._eval(node.value, frame).merge(self._eval(node.slice, frame))
         if isinstance(node, ast.Call):
             return self._eval_call(node, frame)
@@ -1140,9 +1202,9 @@ class TaintAnalyzer:
             return taint
         if isinstance(node, ast.Dict):
             taint = Taint()
-            for key in node.keys:
-                if key is not None:
-                    taint = taint.merge(self._eval(key, frame))
+            for key_node in node.keys:
+                if key_node is not None:
+                    taint = taint.merge(self._eval(key_node, frame))
             for value in node.values:
                 taint = taint.merge(self._eval(value, frame))
             return taint
@@ -1295,11 +1357,13 @@ class TaintAnalyzer:
             taint = arg_taints[spec.arg_index]
         if not taint.tainted:
             return
-        if spec.kind == "exec" and taint.code_object:
-            # exec(compile(...)) runs an already-compiled code object: the payload was
-            # compiled earlier, so this is code loading, not string-to-code injection.
-            return
         threshold = min(spec.min_level, WEAK) if self.include_weak else spec.min_level
+        if spec.kind == "exec" and taint.code_object:
+            # `exec(compile(src, ...))` runs a code object, so the taint we carry is the
+            # taint of the *source text* that was compiled. Loading a config file is a
+            # weak source and stays silent; compiling request data is a real injection,
+            # so a code object needs a request-level source to be reported.
+            threshold = max(threshold, STRONG)
         if taint.level < threshold:
             return
         steps = taint.steps + (Step("sink", frame.file, node.lineno, f"{name}() argument"),)
@@ -1318,7 +1382,7 @@ class TaintAnalyzer:
             remediation=spec.remediation,
             cwe=spec.cwe,
             owasp=spec.owasp,
-            confidence="HIGH" if taint.level >= STRONG else "MEDIUM",
+            confidence="HIGH" if taint.level >= STRONG else ("MEDIUM" if taint.level >= MEDIUM else "LOW"),
             snippet=_snippet(frame.module.lines, node.lineno),
             dataflow=[step.to_dict() for step in steps],
         )
@@ -1460,6 +1524,13 @@ def _looks_like_class(annotation: str) -> bool:
     """A capitalised annotation name is treated as a class for method lookup."""
     tokens = [t for t in _annotation_tokens(annotation) if t]
     return bool(tokens) and tokens[-1][:1].isupper()
+
+
+def _const_key(node: ast.AST) -> str | None:
+    """The literal key of a subscript or dict entry, or None when it is dynamic."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, (str, int, float, bool)):
+        return str(node.value)
+    return None
 
 
 def _snippet(lines: list[str], lineno: int) -> str:

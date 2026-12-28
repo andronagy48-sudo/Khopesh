@@ -8,8 +8,8 @@
       "commit": "0829e2000fcdc6d2a9874b0d6810d597ae8aeae0",
       "tool_version": "khopesh 1.4.0",
       "files_scanned": 61,
-      "runtime_seconds": 0.178,
-      "wall_seconds": 0.459,
+      "runtime_seconds": 0.211,
+      "wall_seconds": 0.524,
       "findings": 4,
       "by_severity": {
         "CRITICAL": 0,
@@ -41,7 +41,7 @@
       "commit": "49943b5a94413a530761350f04e896f76e8d620e",
       "tool_version": "khopesh 1.4.0",
       "files_scanned": 46,
-      "runtime_seconds": 0.249,
+      "runtime_seconds": 0.252,
       "wall_seconds": 0.55,
       "findings": 7,
       "by_severity": {
@@ -74,8 +74,8 @@
       "commit": "b09c8735acaa4c2672efd24a254c417c161c0ded",
       "tool_version": "khopesh 1.4.0",
       "files_scanned": 46,
-      "runtime_seconds": 0.442,
-      "wall_seconds": 0.692,
+      "runtime_seconds": 0.455,
+      "wall_seconds": 0.73,
       "findings": 12,
       "by_severity": {
         "CRITICAL": 2,
@@ -129,8 +129,8 @@
       "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
       "tool_version": "khopesh 1.4.0",
       "files_scanned": 71,
-      "runtime_seconds": 0.107,
-      "wall_seconds": 0.348,
+      "runtime_seconds": 0.105,
+      "wall_seconds": 0.319,
       "findings": 74,
       "by_severity": {
         "CRITICAL": 20,

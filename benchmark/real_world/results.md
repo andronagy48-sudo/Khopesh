@@ -5,10 +5,10 @@ commit named in the table, run with `--offline` so the bundled advisory database
 
 | Repository | Commit | Files | Findings | Critical | High | Medium | Low | Scan time |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [psf/requests](https://github.com/psf/requests) | `0829e2000f` | 61 | 4 | 0 | 0 | 0 | 4 | 0.18s |
+| [psf/requests](https://github.com/psf/requests) | `0829e2000f` | 61 | 4 | 0 | 0 | 0 | 4 | 0.21s |
 | [pallets/flask](https://github.com/pallets/flask) | `49943b5a94` | 46 | 7 | 1 | 3 | 1 | 2 | 0.25s |
-| [pallets/jinja](https://github.com/pallets/jinja) | `b09c8735ac` | 46 | 12 | 2 | 2 | 7 | 1 | 0.44s |
-| [OWASP/NodeGoat](https://github.com/OWASP/NodeGoat) | `c5cb68a708` | 71 | 74 | 20 | 31 | 12 | 11 | 0.11s |
+| [pallets/jinja](https://github.com/pallets/jinja) | `b09c8735ac` | 46 | 12 | 2 | 2 | 7 | 1 | 0.46s |
+| [OWASP/NodeGoat](https://github.com/OWASP/NodeGoat) | `c5cb68a708` | 71 | 74 | 20 | 31 | 12 | 11 | 0.10s |
 
 ## Dependency advisories (SCA)
 

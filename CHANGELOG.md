@@ -16,6 +16,10 @@ All notable changes to Khopesh are documented here. The format follows
   finding carries the path — source line, the functions in between, sink line — in the
   JSON (`dataflow`), the terminal and Markdown reports, the HTML dashboard, and as a SARIF
   `codeFlow` for GitHub code scanning. Coverage and exact boundaries: `docs/taint.md`.
+- **Field-sensitive tracking**: class attributes (`self.cmd` set in `__init__`, read by
+  `run()`) and literal dict keys (`{"safe": ..., "user": ...}`) keep their own taint, so a
+  command stored on an instance and executed later keeps the path from the constructor, and
+  a clean key stays clean.
 - **Inter-procedural tracking**: one call graph per scan resolves a callee by module, class
   or parameter type, so a query built in a helper and executed in a view is one finding with
   both lines. Sources include Flask `request.*`, Django `request.GET/POST/body/META`, Starlette
@@ -27,14 +31,15 @@ All notable changes to Khopesh are documented here. The format follows
   `render_template_string()`, `Template()`, `Environment.from_string()`).
 - **`--taint-weak-sources`**: also report paths that start at a local file, an environment
   variable or a stream object. Off by default, because those are configuration in every
-  repository we measured.
+  repository we measured; when on, they are graded `confidence: LOW` against `HIGH` for a
+  request source.
 
 ### Changed
 
 - **`KHOPESH-SAST-001`–`006` now require a taint path.** A call that no external data
-  reaches is not a finding. `exec(compile(...))` is treated as code loading, not string
-  injection, because the payload was already compiled (this is how Flask loads a config file
-  and Jinja runs a compiled template).
+  reaches is not a finding. For `exec(compile(src, ...))` the engine traces `src`: request
+  data compiled and executed is reported, a config file (a weak source) is not, so Flask's
+  and Jinja's config/template loading stays silent without being special-cased.
 - **`KHOPESH-SAST-007` (weak hashes) is context-based in the positive direction**: MD5/SHA-1
   is reported when the surrounding names say the hash protects a secret (password, token,
   signature), not merely when they fail to say "cache".

@@ -87,9 +87,13 @@ Every taint finding carries `dataflow`, an ordered list of steps. In JSON:
   {"kind": "source", "file": "app.py", "line": 12, "label": "parameter `username` of `find_user()`"},
   {"kind": "call",   "file": "app.py", "line": 20, "label": "argument `name` of `_archive_cmd()`"},
   {"kind": "return", "file": "app.py", "line": 20, "label": "return value of `_archive_cmd()`"},
+  {"kind": "field",  "file": "app.py", "line": 21, "label": "attribute `self.cmd`"},
   {"kind": "sink",   "file": "app.py", "line": 21, "label": "os.system() argument"}
 ]
 ```
+
+Step kinds are `source`, `call` (an argument handed to a function), `return` (a value
+coming back from one), `field` (a class attribute read) and `sink`.
 
 The same path is printed under the finding in the terminal and Markdown reports, shown
 in the HTML dashboard, and exported to SARIF as a `codeFlow` so GitHub code scanning
@@ -108,9 +112,18 @@ source and `MEDIUM` when it starts at a function parameter or an unknown global.
    left unvisited (a recursion cycle with no outside caller) is analysed as an entry
    point too.
 3. **Frames.** Each function is walked statement by statement with an environment
-   mapping every variable to a `Taint`. Assignments, augmented assignments, `if`/`else`
-   merges, loops, `with`, `try` and `match` are handled; a call to a local function
-   passes the argument taints into it and takes its return taint back.
+   mapping every variable to a `Taint`, plus two field maps:
+   * **attributes** — `self.command` and `obj.path` are tracked per field. A class's
+     attributes are seeded from its `__init__` (and from any method that assigns one),
+     so a command stored on the instance in the constructor keeps its path when `run()`
+     executes it, and a literal default stays clean.
+   * **literal keys** — `{"safe": "ls", "user": f"cat {x}"}` keeps the two entries
+     apart, so reading `commands["safe"]` is clean while `commands["user"]` carries the
+     path. A key that is not a literal falls back to the merged taint of every entry.
+
+   Assignments, augmented assignments, `if`/`else` merges, loops, `with`, `try` and
+   `match` are handled; a call to a local function passes the argument taints into it
+   and takes its return taint back.
 4. **Sinks.** A call that matches the sink table is checked against the taint of the
    sensitive argument. If the level is high enough and the sink's extra conditions
    hold (`shell=True`, no `SafeLoader`, ...) a finding is recorded, once per
@@ -130,24 +143,33 @@ silent even though a human might not.
 - **Python only.** JavaScript/TypeScript, Go, Java and everything else are still
   pattern rules with no data-flow. A tainted `eval()` in a `.js` file is reported
   because the pattern is dangerous, not because a path was found.
-- **Compiled code objects are not string-injection sinks.** `exec(compile(src, ...))`
-  is not reported, even when `src` is tainted: the payload was already compiled, and
-  the pattern is how Flask loads a config file, Gunicorn loads its config, and Jinja
-  runs a compiled template. This is why Flask's `Config.from_pyfile` and Jinja's
-  `Template.from_code` are silent. The trade-off is a miss on
-  `exec(compile(request.args["code"], "<x>", "exec"))`.
+- **A compiled code object needs a request-level source.** `compile(src, ...)` returns a
+  code object, and the engine keeps the taint of `src` on it. So
+  `exec(compile(request.args["code"], "<x>", "exec"))` is reported (HIGH), while
+  `exec(compile(f.read(), path, "exec"))` is not: the source is a local file, a weak
+  source. That is why Flask's `Config.from_pyfile`, Gunicorn's config loader and
+  Jinja's `Template.from_code` are silent without being special-cased.
+  `Template.from_string(request.args["tpl"])` is reported by `KHOPESH-SAST-012`
+  regardless, because the template text itself is the payload.
 - **File contents, environment variables and stream objects are weak sources.** They
   are reported only with `--taint-weak-sources`, because in every real repository we
   measured they are configuration the operator controls (`PYTHONSTARTUP`, a bytecode
   cache file, a template directory). A tool that treats them as attacker input
-  reports every library that loads a config file.
-- **No field- or attribute-sensitive analysis.** `self.command` and `obj.data` are
-  tracked as one value per variable; a class attribute assigned from a request is not
-  tainted when it is read back through `self`. Attributes of a tainted object keep the
-  taint, so `request.args.get("x").strip()` stays tainted.
-- **Containers are summarised.** A list, tuple or dict holds the highest taint of its
-  elements, and `d[key]` returns that. There is no per-key precision, so a dict with
-  one tainted entry taints every read from it.
+  reports every library that loads a config file. When the flag is on, a path that
+  starts at a weak source is reported at `confidence: LOW` (a request source is `HIGH`,
+  an uncalled parameter `MEDIUM`), so the weak ones are easy to filter out again.
+- **Field tracking has limits.** Attributes are tracked per class and per local
+  object, not per instance: two instances of the same class share one attribute map, so
+  a class whose constructor sometimes gets a tainted value is reported for every
+  method that reads that field. Attribute state is flow-insensitive across branches (a
+  value assigned in any branch counts for the whole function), `getattr`/`setattr` and
+  `**kwargs` are not followed, and `b = a; b.field = tainted` does not taint
+  `a.field`. Attributes of a whole-value tainted object keep the taint, so
+  `request.args.get("x").strip()` stays tainted.
+- **Only literal dict keys are tracked.** `d["user"]` is per-key; `d[key]`,
+  `d.get(key)` and iteration fall back to the merged taint of every entry, so one
+  tainted value taints all of those reads. Lists and tuples are summarised as one
+  value.
 - **No path sensitivity beyond allow-list guards.** `if len(x) > 10: ...` does not
   sanitise `x`; only the guards listed above do. Loops are analysed once, not unrolled.
 - **Unknown calls return clean data.** `pickle.loads(third_party.fetch(url))` is not
@@ -186,9 +208,14 @@ them a dangerous call with no path to it:
 
 All eight are gone, and the true positives on `examples/vulnerable-app` and
 `OWASP/NodeGoat` are unchanged. On the in-house corpus
-(`benchmark/run_sast_benchmark.py`) precision went from 91.2% to 97.2% and recall from
-81.6% to 92.1%, because the inter-procedural cases the old rules guessed at are now
-followed properly.
+(`benchmark/run_sast_benchmark.py`) precision went from 91.2% to 97.4% and recall from
+81.6% to 92.7%, because the inter-procedural cases the old rules guessed at are now
+followed properly. Six corpus files were added in 1.4.0 for the field-sensitive and
+compiled-code cases: a command stored on the instance and run by another method
+(`CWE-78`), the same shape with a literal default (`none`), a dict of queries where
+only one key is interpolated (`CWE-89`), the same with a parameterised read (`none`),
+`exec(compile(request.args[...]))` (`CWE-95`) and `exec(compile(f.read(), ...))`
+(`none`). Python-only precision stays at 100% and recall rises to 91.2%.
 
 Run it yourself:
 

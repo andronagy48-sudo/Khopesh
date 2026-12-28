@@ -80,9 +80,9 @@ then severity.
 
 The tool is measured two ways, and both publish the misses.
 
-- **Labelled corpus** (`benchmark/sast_corpus/`, 61 files with known expected CWEs): 97.2%
-  precision and 92.1% recall on its own rules, side by side with Bandit on the same Python
-  subset. Details in [benchmark/README.md](benchmark/README.md).
+- **Labelled corpus** (`benchmark/sast_corpus/`, 67 files with known expected CWEs): 97.4%
+  precision and 92.7% recall on its own rules (100% precision on Python alone), side by side
+  with Bandit on the same Python subset. Details in [benchmark/README.md](benchmark/README.md).
 - **Four public repositories** (`benchmark/real_world/`, reviewed by hand at a pinned commit):
   373 dependency advisories, all confirmed against the bundled NVD/OSV data, 0 invented and 0
   missed; 14 code and CI findings, all 14 true positives and 0 false positives. The eight
@@ -114,9 +114,10 @@ Pick it when you want:
 - **Reports you can attach.** HTML dashboard, SARIF for GitHub code scanning, JSON, Markdown, CycloneDX SBOM.
 
 Since 1.4.0 the Python SAST engine is a real taint tracker: it follows request data,
-function arguments and return values across files, and only reports a dangerous call
-when the path reaches it — every such finding carries the source line, the functions in
-between and the sink line ([docs/taint.md](docs/taint.md)).
+function arguments, return values, class attributes (`self.command` set in `__init__`
+and run by another method) and literal dict keys across files, and only reports a
+dangerous call when the path reaches it — every such finding carries the source line,
+the fields and functions in between and the sink line ([docs/taint.md](docs/taint.md)).
 
 Do **not** pick it when you need whole-program analysis in several languages at once
 (only Python has data-flow here), field-sensitive object tracking, framework route

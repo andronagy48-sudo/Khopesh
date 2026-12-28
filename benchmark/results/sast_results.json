@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-28T17:50:55Z",
+  "generated_at": "2026-12-28T18:03:08Z",
   "corpus": {
-    "total_files": 61,
-    "python_files": 48,
+    "total_files": 67,
+    "python_files": 54,
     "js_ts_files": 13
   },
   "khopesh_all": {
     "tool": "Khopesh (All)",
-    "files_evaluated": 61,
+    "files_evaluated": 67,
     "overall": {
-      "tp": 35,
+      "tp": 38,
       "fp": 1,
       "fn": 3,
-      "precision": 0.9722,
-      "recall": 0.9211,
-      "f1": 0.9459
+      "precision": 0.9744,
+      "recall": 0.9268,
+      "f1": 0.95
     },
     "per_cwe": {
       "CWE-295": {
@@ -66,7 +66,7 @@
         "f1": 1.0
       },
       "CWE-78": {
-        "tp": 7,
+        "tp": 8,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -90,7 +90,7 @@
         "f1": 0.8571
       },
       "CWE-89": {
-        "tp": 7,
+        "tp": 8,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -98,7 +98,7 @@
         "f1": 1.0
       },
       "CWE-95": {
-        "tp": 5,
+        "tp": 6,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -135,14 +135,14 @@
   },
   "khopesh_python": {
     "tool": "Khopesh (Python)",
-    "files_evaluated": 48,
+    "files_evaluated": 54,
     "overall": {
-      "tp": 28,
+      "tp": 31,
       "fp": 0,
       "fn": 3,
       "precision": 1.0,
-      "recall": 0.9032,
-      "f1": 0.9492
+      "recall": 0.9118,
+      "f1": 0.9538
     },
     "per_cwe": {
       "CWE-295": {
@@ -194,7 +194,7 @@
         "f1": 1.0
       },
       "CWE-78": {
-        "tp": 6,
+        "tp": 7,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -210,7 +210,7 @@
         "f1": 0.8571
       },
       "CWE-89": {
-        "tp": 7,
+        "tp": 8,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -218,7 +218,7 @@
         "f1": 1.0
       },
       "CWE-95": {
-        "tp": 3,
+        "tp": 4,
         "fp": 0,
         "fn": 0,
         "precision": 1.0,
@@ -247,14 +247,14 @@
   },
   "bandit_python": {
     "tool": "Bandit (Python)",
-    "files_evaluated": 48,
+    "files_evaluated": 54,
     "overall": {
-      "tp": 26,
-      "fp": 17,
+      "tp": 29,
+      "fp": 20,
       "fn": 5,
-      "precision": 0.6047,
-      "recall": 0.8387,
-      "f1": 0.7027
+      "precision": 0.5918,
+      "recall": 0.8529,
+      "f1": 0.6988
     },
     "per_cwe": {
       "CWE-295": {
@@ -314,12 +314,12 @@
         "f1": 0.0
       },
       "CWE-78": {
-        "tp": 6,
-        "fp": 12,
+        "tp": 7,
+        "fp": 13,
         "fn": 0,
-        "precision": 0.3333,
+        "precision": 0.35,
         "recall": 1.0,
-        "f1": 0.5
+        "f1": 0.5185
       },
       "CWE-798": {
         "tp": 2,
@@ -330,19 +330,19 @@
         "f1": 0.6667
       },
       "CWE-89": {
-        "tp": 6,
-        "fp": 1,
+        "tp": 7,
+        "fp": 2,
         "fn": 1,
-        "precision": 0.8571,
-        "recall": 0.8571,
-        "f1": 0.8571
+        "precision": 0.7778,
+        "recall": 0.875,
+        "f1": 0.8235
       },
       "CWE-95": {
-        "tp": 2,
-        "fp": 1,
+        "tp": 3,
+        "fp": 2,
         "fn": 1,
-        "precision": 0.6667,
-        "recall": 0.6667,
+        "precision": 0.6,
+        "recall": 0.75,
         "f1": 0.6667
       }
     },
@@ -374,6 +374,13 @@
       }
     ],
     "false_positives": [
+      {
+        "file": "py_cmdi_class_attribute_safe.py",
+        "cwe": "CWE-78",
+        "rule_id": "B605",
+        "line": 13,
+        "snippet": "Starting a process with a shell, possible injection detected, security issue."
+      },
       {
         "file": "py_cmdi_hard_interprocedural.py",
         "cwe": "CWE-78",
@@ -473,6 +480,13 @@
         "snippet": "Use of possibly insecure function - consider using safer ast.literal_eval."
       },
       {
+        "file": "py_exec_compiled_file_safe.py",
+        "cwe": "CWE-95",
+        "rule_id": "B102",
+        "line": 7,
+        "snippet": "Use of exec detected."
+      },
+      {
         "file": "py_flask_debug_true.py",
         "cwe": "CWE-605",
         "rule_id": "B104",
@@ -485,6 +499,13 @@
         "rule_id": "B324",
         "line": 7,
         "snippet": "Use of weak MD5 hash for security. Consider usedforsecurity=False"
+      },
+      {
+        "file": "py_sqli_dict_key_safe.py",
+        "cwe": "CWE-89",
+        "rule_id": "B608",
+        "line": 9,
+        "snippet": "Possible SQL injection vector through string-based query construction."
       },
       {
         "file": "py_sqli_hard_sanitizer_safe.py",

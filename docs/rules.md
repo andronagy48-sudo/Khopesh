@@ -22,7 +22,7 @@ sanitisers, taint levels and the exact coverage boundaries are in
 
 | Rule | Severity | CWE | Title |
 | --- | --- | --- | --- |
-| KHOPESH-SAST-001 | CRITICAL | CWE-95 | `eval()` / `exec()` on a string that external data reaches. Not reported when the argument is a compiled code object (`exec(compile(...))`) |
+| KHOPESH-SAST-001 | CRITICAL | CWE-95 | `eval()` / `exec()` on a string that external data reaches. For `exec(compile(src, ...))` the source text `src` is what is traced, so request data compiled and run is reported while a config file is not |
 | KHOPESH-SAST-002 | HIGH | CWE-78 | OS command injection: tainted data reaches `os.system()` / `os.popen()` / `os.spawn*()` |
 | KHOPESH-SAST-003 | HIGH | CWE-78 | `subprocess` with `shell=True` and a tainted command |
 | KHOPESH-SAST-004 | CRITICAL | CWE-502 | Unsafe deserialisation: tainted data reaches `pickle` / `marshal` / `dill` |
