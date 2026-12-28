@@ -63,6 +63,13 @@ def test_ubuntu_scoped_advisory_is_accepted_on_ubuntu() -> None:
     assert cpe_applies_to(UBUNTU_CPES, ("ubuntu",), "openbsd", "openssh", "ubuntu") is True
 
 
+def test_debian_scoped_advisory_is_kept_for_an_ubuntu_target() -> None:
+    debian_cpes = ("cpe:2.3:o:debian:debian_linux:12.0:*:*:*:*:*:*:*",)
+    assert cpe_applies_to(debian_cpes, ("debian",), "openbsd", "openssh", "ubuntu") is True
+    suse_cpes = ("cpe:2.3:o:suse:suse_linux:15:*:*:*:*:*:*:*",)
+    assert cpe_applies_to(suse_cpes, ("suse",), "openbsd", "openssh", "ubuntu") is False
+
+
 def test_unknown_platform_and_missing_cpe_data_stay_permissive() -> None:
     assert cpe_applies_to(RHEL_CPES, ("rhel",), "openbsd", "openssh", "") is True
     assert cpe_applies_to((), (), "openbsd", "openssh", "ubuntu") is True

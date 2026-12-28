@@ -169,6 +169,13 @@ DISTRO_PLATFORMS: dict[str, str] = {
 #: Platforms that count as "a Linux distribution" for a generic Linux target.
 LINUX_PLATFORMS = frozenset({"ubuntu", "debian", "rhel", "oracle", "suse", "alpine"})
 
+#: Distributions whose advisories carry over: Ubuntu packages are built from Debian,
+#: so a Debian-scoped advisory is kept for an Ubuntu target rather than hidden.
+PLATFORM_FAMILIES: dict[str, frozenset[str]] = {
+    "ubuntu": frozenset({"ubuntu", "debian"}),
+    "debian": frozenset({"debian", "ubuntu"}),
+}
+
 _UBUNTU_REVISION_RE = re.compile(r"\d+(?:\.\d+)*ubuntu\d+(?:\.\d+)*", re.IGNORECASE)
 _DEBIAN_REVISION_RE = re.compile(r"\d+(?:\.\d+)*\+deb\d+u?\d*", re.IGNORECASE)
 _RHEL_REVISION_RE = re.compile(r"\d+(?:\.\d+)*\.el\d+(?:_\d+)?", re.IGNORECASE)
@@ -244,7 +251,7 @@ def cpe_applies_to(
         return True
     if platform == "linux":
         return bool(declared & LINUX_PLATFORMS)
-    return platform in declared
+    return platform in declared or bool(declared & PLATFORM_FAMILIES.get(platform, frozenset()))
 
 
 def severity_from_cvss(score: float | None) -> Severity:
