@@ -1,4 +1,4 @@
-name: "Khopesh Security Scanner"
+name: "Khopesh (khopesh-sec) Security Scanner"
 description: "Zero-dependency multi-engine security scanner: SAST, Secrets, SCA/KEV/EPSS, GitHub Actions CI/CD, SBOM & SARIF."
 author: "Andro Nagy"
 
@@ -23,6 +23,10 @@ inputs:
     description: "Path to write SARIF v2.1.0 report"
     required: false
     default: "khopesh.sarif"
+  json-file:
+    description: "Optional path to write the JSON report (use it as the next run's baseline)"
+    required: false
+    default: ""
   sbom-file:
     description: "Optional path to write CycloneDX v1.5 JSON SBOM"
     required: false
@@ -48,6 +52,12 @@ outputs:
   sarif-file:
     description: "Path to the generated SARIF v2.1.0 report"
     value: ${{ inputs.sarif-file }}
+  json-file:
+    description: "Path to the generated JSON report"
+    value: ${{ inputs.json-file }}
+  findings-count:
+    description: "Number of findings in the JSON report (empty when json-file is not set)"
+    value: ${{ steps.scan.outputs.findings-count }}
 
 runs:
   using: "composite"
@@ -62,23 +72,31 @@ runs:
       run: python -m pip install --no-cache-dir "${{ github.action_path }}"
 
     - name: Run Khopesh
+      id: scan
       shell: bash
       env:
         KHOPESH_TARGET: ${{ inputs.path }}
         KHOPESH_ENGINES: ${{ inputs.engines }}
         KHOPESH_FAIL_ON: ${{ inputs.fail-on }}
         KHOPESH_SARIF: ${{ inputs.sarif-file }}
+        KHOPESH_JSON: ${{ inputs.json-file }}
         KHOPESH_SBOM: ${{ inputs.sbom-file }}
         KHOPESH_BASELINE: ${{ inputs.baseline }}
         KHOPESH_EXCLUDE: ${{ inputs.exclude }}
         KHOPESH_OFFLINE: ${{ inputs.offline }}
       run: |
-        ARGS=(scan "$KHOPESH_TARGET" --fail-on "$KHOPESH_FAIL_ON")
+        # `shell: bash` runs with -e, and a findings gate exits 1 on purpose: capture the
+        # status instead of letting it abort the script before the outputs are written.
+        set +e
+        ARGS=(scan "$KHOPESH_TARGET" --fail-on "$KHOPESH_FAIL_ON" --no-color)
         if [ -n "$KHOPESH_ENGINES" ]; then
           ARGS+=(--engines "$KHOPESH_ENGINES")
         fi
         if [ -n "$KHOPESH_SARIF" ]; then
           ARGS+=(--sarif "$KHOPESH_SARIF")
+        fi
+        if [ -n "$KHOPESH_JSON" ]; then
+          ARGS+=(--json "$KHOPESH_JSON")
         fi
         if [ -n "$KHOPESH_SBOM" ]; then
           ARGS+=(--sbom "$KHOPESH_SBOM")
@@ -96,3 +114,13 @@ runs:
           ARGS+=(--offline)
         fi
         khopesh "${ARGS[@]}"
+        status=$?
+
+        if [ -n "$KHOPESH_JSON" ] && [ -f "$KHOPESH_JSON" ]; then
+          count=$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["summary"]["total"])' "$KHOPESH_JSON" 2>/dev/null)
+          if [ -n "$count" ]; then
+            echo "findings-count=$count" >> "$GITHUB_OUTPUT"
+          fi
+        fi
+
+        exit "$status"

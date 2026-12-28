@@ -1,0 +1,184 @@
+name: Action self-test
+
+# The composite action in action.yml is what Marketplace users run, so it needs its own
+# test: this workflow runs `uses: ./` against targets whose expected result is known and
+# fails if the action's exit status, SARIF, JSON report, SBOM, baseline or filter inputs
+# stop behaving.
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "action.yml"
+      - "khopesh/**"
+      - "examples/**"
+      - ".github/workflows/action-selftest.yml"
+  pull_request:
+    paths:
+      - "action.yml"
+      - "khopesh/**"
+      - "examples/**"
+      - ".github/workflows/action-selftest.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  action-selftest:
+    name: Run the action against known targets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create a clean target directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/clean-app"
+          printf 'print("hello")\n' > "$RUNNER_TEMP/clean-app/app.py"
+
+      - name: Scan the vulnerable demo app (the high gate must fail the step)
+        id: vuln
+        continue-on-error: true
+        uses: ./
+        with:
+          path: examples/vulnerable-app
+          fail-on: high
+          offline: true
+          sarif-file: ${{ runner.temp }}/vuln.sarif
+          json-file: ${{ runner.temp }}/vuln.json
+          sbom-file: ${{ runner.temp }}/vuln-sbom.json
+
+      - name: Assert the gate failed on the vulnerable target
+        run: |
+          set -euo pipefail
+          outcome="${{ steps.vuln.outcome }}"
+          echo "action outcome: $outcome"
+          if [ "$outcome" != "failure" ]; then
+            echo "::error::expected the action to fail the 'high' gate on examples/vulnerable-app, got '$outcome'"
+            exit 1
+          fi
+
+      - name: Assert the SARIF, JSON and SBOM outputs are real
+        run: |
+          set -euo pipefail
+          count="${{ steps.vuln.outputs.findings-count }}"
+          echo "findings-count output: $count"
+          if [ -z "$count" ] || [ "$count" -lt 10 ]; then
+            echo "::error::findings-count output was '$count', expected at least 10"
+            exit 1
+          fi
+          python - "$RUNNER_TEMP" <<'PY'
+          import json
+          import sys
+
+          tmp = sys.argv[1]
+          sarif = json.load(open(f"{tmp}/vuln.sarif"))
+          report = json.load(open(f"{tmp}/vuln.json"))
+          sbom = json.load(open(f"{tmp}/vuln-sbom.json"))
+
+          assert sarif["version"] == "2.1.0", sarif["version"]
+          results = sarif["runs"][0]["results"]
+          rules = {r["id"] for r in sarif["runs"][0]["tool"]["driver"]["rules"]}
+          total = report["summary"]["total"]
+          print(f"findings={total} sarif_results={len(results)} rules={len(rules)}")
+
+          assert total >= 10, f"expected at least 10 findings, got {total}"
+          assert len(results) >= 10, f"expected at least 10 SARIF results, got {len(results)}"
+          missing = {"KHOPESH-SAST-006", "KHOPESH-SCA-001"} - rules
+          assert not missing, f"SARIF is missing expected rules: {sorted(missing)}"
+          assert report["summary"]["by_severity"]["CRITICAL"] >= 1, report["summary"]["by_severity"]
+          assert sbom.get("bomFormat") == "CycloneDX", sbom.get("bomFormat")
+          assert sbom.get("components"), "SBOM has no components"
+          PY
+
+      - name: Re-scan with the first report as the baseline (the gate must pass)
+        id: baselined
+        uses: ./
+        with:
+          path: examples/vulnerable-app
+          fail-on: high
+          offline: true
+          baseline: ${{ runner.temp }}/vuln.json
+          sarif-file: ${{ runner.temp }}/baselined.sarif
+          json-file: ${{ runner.temp }}/baselined.json
+
+      - name: Assert the baseline suppressed every known finding
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP" <<'PY'
+          import json
+          import sys
+
+          report = json.load(open(f"{sys.argv[1]}/baselined.json"))
+          remaining = report["summary"]["total"]
+          filtered = report["summary"]["baseline_filtered_count"]
+          print(f"remaining={remaining} filtered={filtered}")
+          assert remaining == 0, f"baseline left {remaining} findings"
+          assert filtered and filtered >= 10, f"expected at least 10 filtered findings, got {filtered}"
+          PY
+
+      - name: Scan a clean directory (the low gate must pass)
+        id: clean
+        uses: ./
+        with:
+          path: ${{ runner.temp }}/clean-app
+          fail-on: low
+          offline: true
+          json-file: ${{ runner.temp }}/clean.json
+          sarif-file: ${{ runner.temp }}/clean.sarif
+
+      - name: Assert the clean scan reported nothing
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP" <<'PY'
+          import json
+          import sys
+
+          report = json.load(open(f"{sys.argv[1]}/clean.json"))
+          print("clean findings:", report["summary"]["total"])
+          assert report["summary"]["total"] == 0, report["summary"]["total"]
+          PY
+          count="${{ steps.clean.outputs.findings-count }}"
+          echo "clean findings-count output: $count"
+          if [ "$count" != "0" ]; then
+            echo "::error::findings-count output was '$count' on a clean target, expected 0"
+            exit 1
+          fi
+
+      - name: Scan with the engine and exclude inputs (no SAST findings left)
+        id: filtered
+        uses: ./
+        with:
+          path: examples/vulnerable-app
+          engines: sast
+          exclude: app.py
+          fail-on: low
+          offline: true
+          json-file: ${{ runner.temp }}/filtered.json
+          sarif-file: ${{ runner.temp }}/filtered.sarif
+
+      - name: Assert the filters removed every finding
+        run: |
+          set -euo pipefail
+          python - "$RUNNER_TEMP" <<'PY'
+          import json
+          import sys
+
+          report = json.load(open(f"{sys.argv[1]}/filtered.json"))
+          print("filtered findings:", report["summary"]["total"], "engines:", report["engines_enabled"])
+          assert report["engines_enabled"] == ["SAST"], report["engines_enabled"]
+          assert report["summary"]["total"] == 0, report["summary"]["total"]
+          PY
+
+      - name: Upload reports as an artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: action-selftest-reports
+          path: |
+            ${{ runner.temp }}/vuln.sarif
+            ${{ runner.temp }}/vuln.json
+            ${{ runner.temp }}/baselined.json
+            ${{ runner.temp }}/filtered.json
+          if-no-files-found: warn
