@@ -6,6 +6,19 @@ All notable changes to Khopesh are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **"Not in ARP (off-LAN or offline)" no longer shows up where there is no ARP table.**
+  Android/Termux (and any host without `/proc/net/arp`, `arp` or `ip`) hides the
+  neighbour cache from the process, so every host, including the ones that were
+  answering on open ports, reported itself as off-LAN. The scan now reads the cache
+  once per run and remembers whether it was readable at all: a host missing from a
+  table that *was* read still says "Not in ARP (off-LAN or offline)", while a platform
+  with no table says "Not available on this platform (Android/Termux blocks ARP)"
+  (or "Unavailable: could not read the ARP table" elsewhere). The per-host
+  `arp` / `ip neigh` lookup is skipped in that case too, so an Android scan no longer
+  spawns one doomed subprocess per host.
+
 ## [1.3.1] - 2026-12-28
 
 ### Added

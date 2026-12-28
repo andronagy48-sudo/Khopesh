@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import socket
 import struct
@@ -22,9 +23,13 @@ from khopesh.engines.local_net_engine import (
     parse_tasklist_csv,
 )
 from khopesh.engines.netscan_engine import (
+    ARP_MISSING_LABEL,
+    ARP_UNAVAILABLE_ANDROID_LABEL,
+    ARP_UNAVAILABLE_LABEL,
     DEFAULT_MAX_WORKERS,
     DEFAULT_NETSCAN_TIMEOUT,
     SERVICE_CVE_SIGNATURES,
+    ArpCache,
     OpenPortObservation,
     discover_host_profile,
     evaluate_open_port,
@@ -36,6 +41,7 @@ from khopesh.engines.netscan_engine import (
     parse_ports,
     parse_service_banner,
     probe_tcp_port,
+    read_arp_cache,
     read_arp_table,
     scan_network_targets,
 )
@@ -536,3 +542,104 @@ def test_netscan_defaults_and_medium_finding_cap(monkeypatch: pytest.MonkeyPatch
     assert report.security_score <= 89
     assert report.grade == "B"
     assert report.score_size_units == 6
+
+
+def _no_arp_table_anywhere(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every ARP source fail the way a sandboxed app sees it on Android."""
+
+    def _no_open(*args: Any, **kwargs: Any) -> Any:
+        raise OSError("no /proc/net/arp")
+
+    def _no_run(cmd: list[str], *args: Any, **kwargs: Any) -> Any:
+        raise OSError(f"{cmd[0]}: not found")
+
+    monkeypatch.setattr("builtins.open", _no_open)
+    monkeypatch.setattr("khopesh.engines.netscan_engine.subprocess.run", _no_run)
+
+
+def test_read_arp_cache_names_android_when_the_table_is_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Android/Termux hides the ARP table from apps: say so, do not say "off-LAN"."""
+    _no_arp_table_anywhere(monkeypatch)
+    monkeypatch.setenv("ANDROID_ROOT", "/system")
+
+    cache = read_arp_cache()
+
+    assert cache.available is False
+    assert cache.entries == {}
+    assert cache.unavailable_label == ARP_UNAVAILABLE_ANDROID_LABEL
+    assert read_arp_table() == {}
+
+
+def test_read_arp_cache_names_a_generic_missing_table_off_android(monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_arp_table_anywhere(monkeypatch)
+    monkeypatch.delenv("ANDROID_ROOT", raising=False)
+    monkeypatch.delenv("ANDROID_DATA", raising=False)
+    monkeypatch.delenv("TERMUX_VERSION", raising=False)
+    monkeypatch.setattr("khopesh.engines.netscan_engine._running_on_android", lambda: False)
+
+    cache = read_arp_cache()
+
+    assert cache.available is False
+    assert cache.unavailable_label == ARP_UNAVAILABLE_LABEL
+
+
+def test_read_arp_cache_marks_a_readable_but_empty_table_as_available(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A table that was read and had no entries is still a table: hosts are off-LAN."""
+    header = "IP address       HW type     Flags       HW address            Mask     Device\n"
+    monkeypatch.setattr("builtins.open", lambda *a, **k: io.StringIO(header))
+
+    cache = read_arp_cache()
+
+    assert cache.available is True
+    assert cache.entries == {}
+
+
+def test_discover_host_profile_skips_per_host_arp_lookup_when_table_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No ARP table on the platform means no per-host `arp`/`ip neigh` spawn either."""
+    commands: list[list[str]] = []
+
+    def _fake_run(cmd: list[str], *args: Any, **kwargs: Any) -> Any:
+        commands.append(cmd)
+        raise OSError("no ping binary in the test sandbox")
+
+    monkeypatch.setattr("khopesh.engines.netscan_engine.subprocess.run", _fake_run)
+    monkeypatch.setattr("khopesh.engines.netscan_engine.socket.gethostbyaddr", lambda ip: (_ for _ in ()).throw(OSError("no PTR")))
+
+    profile = discover_host_profile("192.168.1.50", 0.2, ArpCache({}, False, ARP_UNAVAILABLE_ANDROID_LABEL))
+
+    assert profile["mac"] == ""
+    assert profile["arp_alive"] is False
+    assert not any(cmd and cmd[0] in {"arp", "ip", "netsh"} for cmd in commands)
+
+
+@pytest.mark.parametrize(
+    ("cache", "expected_mac"),
+    [
+        (ArpCache({}, False, ARP_UNAVAILABLE_ANDROID_LABEL), ARP_UNAVAILABLE_ANDROID_LABEL),
+        (ArpCache({}, True), ARP_MISSING_LABEL),
+    ],
+)
+def test_netscan_mac_column_separates_missing_host_from_missing_table(
+    monkeypatch: pytest.MonkeyPatch, cache: ArpCache, expected_mac: str
+) -> None:
+    """An ONLINE host with no MAC must not be reported as off-LAN when there is no ARP table."""
+    monkeypatch.setattr("khopesh.engines.netscan_engine.read_arp_cache", lambda timeout=2.0: cache)
+    monkeypatch.setattr(
+        "khopesh.engines.netscan_engine.discover_host_profile",
+        lambda host, timeout=1.2, arp_table=None: {
+            "ip": host, "ip_version": 4, "is_local_machine": False, "icmp_alive": True,
+            "arp_alive": False, "rtt_ms": "2ms", "ttl": 64, "mac": "", "vendor": "", "hostname": "",
+        },
+    )
+    monkeypatch.setattr(
+        "khopesh.engines.netscan_engine.probe_tcp_port",
+        lambda h, p, timeout=DEFAULT_NETSCAN_TIMEOUT: ("open", OpenPortObservation(h, p, banner="SSH-2.0-OpenSSH_9.7p1 Ubuntu\r\n")),
+    )
+
+    report = scan_network_targets("192.168.1.0/30", ports=[22], offline=True)
+
+    assert len(report.host_profiles) == 2
+    for profile in report.host_profiles:
+        assert profile["alive"] is True
+        assert profile["status"].startswith("ONLINE")
+        assert profile["mac"] == expected_mac

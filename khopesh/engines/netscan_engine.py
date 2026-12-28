@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import platform
 import re
 import socket
@@ -373,20 +374,45 @@ def parse_arp_table(text: str) -> dict[str, str]:
     return table
 
 
-def read_arp_table(timeout: float = 2.0) -> dict[str, str]:
-    """Read the whole OS ARP / neighbour cache once, as ``{ipv4_address: MAC}``.
+#: Printed in the MAC column for a host that is missing from a table we did read.
+ARP_MISSING_LABEL = "Not in ARP (off-LAN or offline)"
+#: Printed when the OS gave us no ARP table at all, so "no MAC" says nothing about
+#: the host: the table itself was unavailable.
+ARP_UNAVAILABLE_LABEL = "Unavailable: could not read the ARP table"
+ARP_UNAVAILABLE_ANDROID_LABEL = "Not available on this platform (Android/Termux blocks ARP)"
 
-    Asking the OS per host (``arp -a <ip>``) costs a process spawn per host and
-    only sees entries the OS has already cached, which is why LAN devices used to
-    print "Not in ARP (off-LAN or offline)" while they were answering on the
-    network. One table read is faster and covers every host that has talked on
-    the link.
+
+def _running_on_android() -> bool:
+    """True on Android (Termux included), where the ARP table is hidden from apps."""
+    if os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_DATA") or os.environ.get("TERMUX_VERSION"):
+        return True
+    try:
+        uname = os.uname()
+    except AttributeError:  # Windows has no os.uname
+        return False
+    return "android" in f"{uname.release} {uname.version}".lower()
+
+
+@dataclass(frozen=True)
+class ArpCache:
+    """The OS ARP / neighbour cache, read once for a whole run.
+
+    ``available`` keeps "the table was read and this host is not in it" apart from
+    "there is no table on this system". The first is a fact about the host, the
+    second only about the platform, and only the first justifies telling the user
+    the host is off-LAN.
     """
+
+    entries: dict[str, str]
+    available: bool
+    unavailable_label: str = ARP_UNAVAILABLE_LABEL
+
+
+def read_arp_cache(timeout: float = 2.0) -> ArpCache:
+    """Read the OS ARP / neighbour cache once, reporting whether it was readable."""
     try:
         with open("/proc/net/arp", encoding="utf-8", errors="ignore") as handle:
-            table = parse_arp_table(handle.read())
-        if table:
-            return table
+            return ArpCache(parse_arp_table(handle.read()), True)
     except OSError:
         pass
     for cmd in (["arp", "-a"], ["arp", "-an"]):
@@ -396,11 +422,52 @@ def read_arp_table(timeout: float = 2.0) -> dict[str, str]:
             continue
         table = parse_arp_table(proc.stdout or "")
         if table:
-            return table
-    return {}
+            return ArpCache(table, True)
+        if proc.returncode == 0 and (proc.stdout or "").strip():
+            # The command ran and printed a table, it just had no entries yet.
+            return ArpCache({}, True)
+    label = ARP_UNAVAILABLE_ANDROID_LABEL if _running_on_android() else ARP_UNAVAILABLE_LABEL
+    return ArpCache({}, False, label)
 
 
-def discover_host_profile(host: str, timeout: float = 1.2, arp_table: dict[str, str] | None = None) -> dict[str, Any]:
+def read_arp_table(timeout: float = 2.0) -> dict[str, str]:
+    """Read the whole OS ARP / neighbour cache once, as ``{ipv4_address: MAC}``.
+
+    Asking the OS per host (``arp -a <ip>``) costs a process spawn per host and
+    only sees entries the OS has already cached, which is why LAN devices used to
+    print "Not in ARP (off-LAN or offline)" while they were answering on the
+    network. One table read is faster and covers every host that has talked on
+    the link. Use ``read_arp_cache`` when you also need to know whether the table
+    was readable at all: an empty dict means both "no entries" and "no table".
+    """
+    return dict(read_arp_cache(timeout).entries)
+
+
+def _arp_state(arp_table: dict[str, str] | ArpCache | None) -> tuple[dict[str, str], bool]:
+    """Normalise an ARP snapshot into ``(entries, table_was_readable)``.
+
+    A plain dict (older callers, tests) counts as readable, so only an
+    ``ArpCache`` that reports a missing table turns off the per-host fallback.
+    """
+    if isinstance(arp_table, ArpCache):
+        return arp_table.entries, arp_table.available
+    if arp_table:
+        return arp_table, True
+    return {}, True
+
+
+def _mac_placeholder(is_local_machine: bool, arp_cache: ArpCache) -> str:
+    """The MAC column text when a host has no resolved MAC."""
+    if is_local_machine:
+        return "Local Loopback/NIC"
+    if not arp_cache.available:
+        return arp_cache.unavailable_label
+    return ARP_MISSING_LABEL
+
+
+def discover_host_profile(
+    host: str, timeout: float = 1.2, arp_table: dict[str, str] | ArpCache | None = None
+) -> dict[str, Any]:
     sys_name = platform.system().lower()
     is_win = sys_name == "windows"
     bare_host = _strip_ipv6_brackets(host)
@@ -444,11 +511,15 @@ def discover_host_profile(host: str, timeout: float = 1.2, arp_table: dict[str, 
     except (OSError, subprocess.SubprocessError):
         pass
 
-    if not is_self and not is_v6 and arp_table and bare_host in arp_table:
+    arp_entries, arp_readable = _arp_state(arp_table)
+    if not is_self and not is_v6 and bare_host in arp_entries:
         # Already resolved from the one-off ARP table read: no subprocess needed.
-        mac = arp_table[bare_host]
+        mac = arp_entries[bare_host]
         vendor = lookup_mac_vendor(mac)
-    elif not is_self:
+    elif not is_self and arp_readable:
+        # The table was read but does not know this host yet, so ask the OS about
+        # this one address. When the platform has no table at all there is nothing
+        # to ask, and a spawn per host would only slow the scan down.
         if is_win:
             arp_cmd = ["netsh", "interface", "ipv6", "show", "neighbors"] if is_v6 else ["arp", "-a", bare_host]
         else:
@@ -1114,11 +1185,11 @@ def scan_network_targets(
     hosts = parse_network_targets(target_spec, max_hosts=max_hosts)
     port_list = ports or list(DEFAULT_SCAN_PORTS)
     scan_warnings: list[str] = []
-    arp_table = read_arp_table()
+    arp_cache = read_arp_cache()
 
     raw_profiles: dict[str, dict[str, Any]] = {}
     with ThreadPoolExecutor(max_workers=min(64, max(1, len(hosts)))) as dpool:
-        fut_map = {dpool.submit(discover_host_profile, h, max(1.5, timeout), arp_table): h for h in hosts}
+        fut_map = {dpool.submit(discover_host_profile, h, max(1.5, timeout), arp_cache): h for h in hosts}
         for fut in as_completed(fut_map):
             h = fut_map[fut]
             raw_profiles[h] = fut.result()
@@ -1263,7 +1334,7 @@ def scan_network_targets(
                     "hostname": prof["hostname"] or "Not advertised",
                     "hosting": hosting_info["hosting"],
                     "asn": hosting_info["asn"],
-                    "mac": prof["mac"] or ("Local Loopback/NIC" if prof["is_local_machine"] else "Not in ARP (off-LAN or offline)"),
+                    "mac": prof["mac"] or _mac_placeholder(bool(prof["is_local_machine"]), arp_cache),
                     "vendor": prof["vendor"] or ("This Machine" if prof["is_local_machine"] else "N/A"),
                     "os_guess": os_guess,
                     "ttl": prof["ttl"],
